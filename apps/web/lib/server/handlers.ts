@@ -1,4 +1,4 @@
-import { ACTIVE_MEDIA_LIMIT } from '@peekalo/contracts';
+import { ACTIVE_MEDIA_LIMIT, type ProfileAccessCounts, type VisitorProfile } from '@peekalo/contracts';
 import { ApiError, account, body, configuration, database, endpoint, guest, linkToken, response, rpc, sameOrigin, tokenHash, uuid } from './sharing';
 import { normalizeCapture } from './processing';
 import { acquireUploadSlot, readUploadBody, UploadAdmissionError } from './upload-admission';
@@ -99,6 +99,8 @@ export const createLink = (postId: string) => endpoint(async request => {
 });
 export const recipient = (postId: string) => endpoint(async request => {
   const owner = await account(request, { requireTerms: true }); const input = await body(request);
+  if ([input.username, input.accountId].filter(value => value !== undefined).length !== 1) throw new ApiError(400, 'invalid_request');
+  if (input.accountId !== undefined) return response(await rpc('peekalo_grant_account', { p_owner: owner, p_post: uuid(postId), p_recipient: uuid(input.accountId) }), request);
   if (typeof input.username !== 'string' || !/^[a-z0-9_]{3,24}$/.test(input.username)) throw new ApiError(400, 'invalid_username');
   const result = await rpc<{ requestState: string; accountId: string }>('peekalo_grant_target', { p_owner: owner, p_post: uuid(postId), p_username: input.username });
   return response(result, request);
@@ -110,6 +112,14 @@ export const publicProfile = (username: string) => endpoint(async request => {
   if (username === 'demo' || !/^[a-z0-9_]{3,24}$/.test(username)) throw new ApiError(404, 'unavailable');
   const viewer = request.headers.has('authorization') ? await account(request) : null;
   return response(await rpc('peekalo_public_profile', { p_username: username, p_viewer: viewer }), request);
+});
+export const visitorProfile = (username: string) => endpoint(async request => {
+  const viewer = await account(request);
+  if (username === 'demo' || !/^[a-z0-9_]{3,24}$/.test(username)) throw new ApiError(404, 'unavailable');
+  return response(await rpc<VisitorProfile>('peekalo_profile_access', { p_viewer: viewer, p_username: username }), request);
+});
+export const profileAccessCounts = endpoint(async request => {
+  return response(await rpc<ProfileAccessCounts>('peekalo_profile_counts', { p_actor: await account(request) }), request);
 });
 export const deletePost = (postId: string) => endpoint(async request => {
   const owner = await account(request); const post = uuid(postId);
@@ -163,14 +173,27 @@ export const lease = (direct = false) => endpoint(async request => {
   const result = await rpc<{ leaseId: string; grantedMs: number; remainingMs: number; expiresAt: string }>('peekalo_lease', { p_identity: identity, p_session: uuid(input.sessionId), p_request: uuid(input.requestId), p_hash: direct ? null : tokenHash(input.token), p_post: direct ? uuid(input.postId) : null });
   return response({ ...result, mediaUrl: `${configuration().appUrl}/api/view/media/${result.leaseId}` }, request, 200, cookie ? { 'Set-Cookie': cookie } : undefined);
 });
-export const media = (leaseId: string) => endpoint(async request => {
+export const ownerPreviewStatus = endpoint(async request => {
+  const owner = await account(request); const input = await body(request);
+  return response(await rpc('peekalo_owner_preview_status', { p_owner: owner, p_post: uuid(input.postId) }), request);
+});
+export const ownerPreviewLease = endpoint(async request => {
+  const owner = await account(request); const input = await body(request);
+  const result = await rpc<{ leaseId: string; grantedMs: number; remainingMs: number; expiresAt: string }>('peekalo_owner_preview_lease', {
+    p_owner: owner, p_post: uuid(input.postId), p_session: uuid(input.sessionId), p_request: uuid(input.requestId),
+  });
+  return response({ ...result, mediaUrl: `${configuration().appUrl}/api/view/owner/media/${result.leaseId}` }, request);
+});
+export const media = (leaseId: string, ownerPreview = false) => endpoint(async request => {
   const startedAt = performance.now();
-  const identity = request.headers.has('authorization') ? `a:${await account(request)}` : guest(request).identity;
-  const item = await rpc<{ path: string; kind: 'photo' | 'video'; expiresAt: string }>('peekalo_media', { p_identity: identity, p_lease: uuid(leaseId) });
+  const identity = ownerPreview || request.headers.has('authorization') ? `a:${await account(request)}` : guest(request).identity;
+  const authorize = () => rpc<{ path: string; kind: 'photo' | 'video'; expiresAt: string }>(ownerPreview ? 'peekalo_owner_preview_media' : 'peekalo_media',
+    ownerPreview ? { p_owner: identity.slice(2), p_lease: uuid(leaseId) } : { p_identity: identity, p_lease: uuid(leaseId) });
+  const item = await authorize();
   const authorizedAt = performance.now();
   const cached = privateMediaCache.get(item.path, item.kind);
   if (item.kind === 'video') return videoResponse(request, item.path, cached, async () => {
-    const current = await rpc<typeof item>('peekalo_media', { p_identity: identity, p_lease: uuid(leaseId) });
+    const current = await authorize();
     if (current.path !== item.path || current.kind !== item.kind) throw new ApiError(404, 'unavailable');
   });
   let bytes: Uint8Array<ArrayBuffer>; let status = 200;
@@ -193,7 +216,7 @@ export const media = (leaseId: string) => endpoint(async request => {
   }
   const loadedAt = performance.now();
   // Even a server-private cache hit must recheck expiry/revocation before delivery.
-  const current = await rpc<typeof item>('peekalo_media', { p_identity: identity, p_lease: uuid(leaseId) });
+  const current = await authorize();
   if (current.path !== item.path || current.kind !== item.kind) throw new ApiError(404, 'unavailable');
   if (!cached) privateMediaCache.put(item.path, item.kind, Buffer.from(bytes));
   // Next.js strips transport framing headers from route responses. The native

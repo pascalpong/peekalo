@@ -9,7 +9,7 @@ const reasons = [
   ['harassment', 'Harassment or hate'], ['privacy', 'Privacy violation'], ['spam', 'Spam or scam'], ['other', 'Something else'],
 ] as const;
 type Reason = typeof reasons[number][0];
-export type SafetyTarget = { postId: string; username?: string | null; accountId?: string };
+export type SafetyTarget = { postId?: string; username?: string | null; accountId?: string };
 type Config = { standardsUrl: string | null; supportUrl: string | null; contactConfigured: boolean; agePolicyConfigured: boolean; manualApproval: boolean };
 type Block = { accountId?: string; username: string | null; createdAt: string };
 
@@ -20,10 +20,10 @@ function Action({ label, disabled, onPress, danger = false }: { label: string; d
 }
 
 /** Parent unmounts the clear viewer before mounting this panel. No media is fetched. */
-export function SafetyPanel({ target, accountId, onClose, onBlocked }: { target: SafetyTarget; accountId: string; onClose: () => void; onBlocked: () => void }) {
+export function SafetyPanel({ target, accountId, onClose, onBlocked, backLabel = 'Back to Chats' }: { target: SafetyTarget; accountId: string; onClose: () => void; onBlocked: () => void; backLabel?: string }) {
   const label = target.username ? `@${target.username}` : 'Account awaiting review';
   const targetAccount = target.accountId ? { accountId: target.accountId } : { username: target.username };
-  const [scope, setScope] = useState<'post' | 'account'>('post');
+  const [scope, setScope] = useState<'post' | 'account'>(target.postId ? 'post' : 'account');
   const [reason, setReason] = useState<Reason>('child_safety');
   const [details, setDetails] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -50,7 +50,7 @@ export function SafetyPanel({ target, accountId, onClose, onBlocked }: { target:
         onBlocked();
       } else {
         const result = await apiRequest<{ reportId?: string; reported?: boolean }>('/api/safety/reports', {
-          body: { ...(scope === 'post' ? { postId: target.postId } : targetAccount), reason, details: details.trim() || undefined },
+          body: { ...(scope === 'post' && target.postId ? { postId: target.postId } : targetAccount), reason, details: details.trim() || undefined },
           signal: controller.signal, expectedAccountId: accountId,
         });
         if (!current()) return;
@@ -65,8 +65,8 @@ export function SafetyPanel({ target, accountId, onClose, onBlocked }: { target:
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={typography.section}>Safety · {label}</Text>
     <Text style={typography.body}>Reports are private to the safety team. Do not attach, copy or describe private images in detail; a moment report identifies it securely.</Text>
-    <Action label="Back to inbox" disabled={busy} onPress={onClose} />
-    <Action label={scope === 'post' ? 'Reporting this moment' : 'Report this moment'} disabled={busy} onPress={() => { setScope('post'); setNotice(''); }} />
+    <Action label={backLabel} disabled={busy} onPress={onClose} />
+    {target.postId ? <Action label={scope === 'post' ? 'Reporting this moment' : 'Report this moment'} disabled={busy} onPress={() => { setScope('post'); setNotice(''); }} /> : null}
     <Action label={scope === 'account' ? 'Reporting this account' : 'Report this account'} disabled={busy} onPress={() => { setScope('account'); setNotice(''); }} />
     <Text style={typography.body}>Choose the reason</Text>
     {reasons.map(([value, label]) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: reason === value, disabled: busy }} disabled={busy} onPress={() => setReason(value)} style={[styles.reason, reason === value && styles.chosen]}>
@@ -139,7 +139,7 @@ export function SafetySettings({ accountId }: { accountId: string | null }) {
   }
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={typography.section}>Safety and support</Text>
-    <Text style={typography.body}>Every moment waits for manual approval before sharing. Report a moment or account from Inbox. Child sexual abuse and exploitation, grooming, threats and harassment are prohibited.</Text>
+    <Text style={typography.body}>Every moment waits for manual approval before sharing. Report a moment or account from Chats. Child sexual abuse and exploitation, grooming, threats and harassment are prohibited.</Text>
     {config?.standardsUrl ? <Action label="Safety and child-safety standards" onPress={() => { void open(config.standardsUrl); }} /> : null}
     {config?.supportUrl ? <Action label="Support and safety feedback" onPress={() => { void open(config.supportUrl); }} /> : null}
     {config && !config.contactConfigured ? <Text style={typography.small}>A working public support contact is still pending. External beta release is not ready.</Text> : null}

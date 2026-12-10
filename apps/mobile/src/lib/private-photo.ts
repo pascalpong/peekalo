@@ -11,8 +11,8 @@ function close(blob: NativeBlob | undefined) {
   try { blob?.close?.(); } catch { /* Best effort native memory release. */ }
 }
 
-export function loadPrivatePhoto({ uri, authorization, expectedOrigin, signal }: {
-  uri: string; authorization: string; expectedOrigin: string; signal: AbortSignal;
+export function loadPrivatePhoto({ uri, authorization, expectedOrigin, signal, ownerPreview = false }: {
+  uri: string; authorization: string; expectedOrigin: string; signal: AbortSignal; ownerPreview?: boolean;
 }): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -42,7 +42,7 @@ export function loadPrivatePhoto({ uri, authorization, expectedOrigin, signal }:
       const url = new URL(uri);
       if (!['http:', 'https:'].includes(url.protocol) || url.origin !== new URL(expectedOrigin).origin ||
         url.username || url.password || url.search || url.hash ||
-        !/^\/api\/view\/media\/[a-f0-9-]{36}$/i.test(url.pathname) || !authorization.startsWith('Bearer ')) throw failure();
+        !(ownerPreview ? /^\/api\/view\/owner\/media\/[a-f0-9-]{36}$/i : /^\/api\/view\/media\/[a-f0-9-]{36}$/i).test(url.pathname) || !authorization.startsWith('Bearer ')) throw failure();
       const response = await fetch(url.toString(), {
         headers: { Authorization: authorization, 'Cache-Control': 'no-store' },
         // RN's pinned whatwg-fetch rewrites GET URLs for cache:'no-store'.

@@ -19,7 +19,7 @@ const find = (node, predicate) => {
   if (Array.isArray(node)) { for (const child of node) { const match = find(child, predicate); if (match) return match; } return; }
   return predicate(node) ? node : find(node.props?.children, predicate);
 };
-function harness(t, { microphone = { granted: true, canAskAgain: true }, permissionResult = { granted: true, canAskAgain: true } } = {}) {
+function harness(t, { microphone = { granted: true, canAskAgain: true }, permissionResult = { granted: true, canAskAgain: true }, params = {} } = {}) {
   const hooks = [], effects = new Map(), appListeners = new Map(), routeEffects = new Set(), records = [], photos = [], deleted = [];
   const cameraPermission = { granted: true, canAskAgain: true };
   let permissionChecks = 0, permissionWait = null;
@@ -97,7 +97,7 @@ function harness(t, { microphone = { granted: true, canAskAgain: true }, permiss
     } },
     'expo-device': { isDevice: true },
     'expo-file-system': { File: class { constructor(uri) { this.uri = uri; } exists = true; delete() { deleted.push(this.uri); } } },
-    'expo-router': { useFocusEffect: callback => useEffect(() => {
+    'expo-router': { useLocalSearchParams: () => params, useFocusEffect: callback => useEffect(() => {
       const entry = { callback, cleanup: routeFocused ? callback() : null };
       routeEffects.add(entry);
       return () => { entry.cleanup?.(); routeEffects.delete(entry); };
@@ -419,4 +419,13 @@ test('confirmed account disable clears an explicitly retained Share draft and cl
   const capture = h.photos[0]; capture.resolve({ uri: 'file:///generated-account-delete.jpg', width: 900, height: 1600 }); await flush();
   h.press('Share moment'); await flush(); assert.equal(h.share().visible, true);
   h.disableAccount(); await flush(); assert.equal(h.share()?.visible ?? false, false); assert.equal(h.photoReview(), undefined); assert(h.deleted.includes('file:///generated-account-delete.jpg'));
+});
+
+test('thread camera preselection passes stable recipient and originating account without automatically sharing', async t => {
+  const h = harness(t, { params: { recipientAccountId: 'fixture-peer', recipientUsername: 'old_name', senderAccountId: 'fixture-owner', conversationId: 'fixture-conversation' } });
+  await flush(); h.ready(); await flush(); h.shutter().onPress(); await flush();
+  h.photos[0].resolve({ uri: 'file:///generated-conversation-capture.jpg', width: 900, height: 1600 }); await flush();
+  assert.equal(h.share().visible, false); h.press('Share moment'); await flush();
+  assert.equal(h.share().visible, true); assert.equal(h.share().initialRecipient.accountId, 'fixture-peer');
+  assert.equal(h.share().initialRecipient.senderAccountId, 'fixture-owner'); assert.equal(h.share().initialRecipient.username, ''); assert.equal(h.share().initialRecipient.conversationId, 'fixture-conversation');
 });

@@ -240,3 +240,28 @@ a.moment-card:hover { border-color: var(--muted); }
 .deletion-check input { min-height: 24px; width: 24px; flex-shrink: 0; margin-top: 3px; }
 .site-footer .footer-note { display: flex; flex-wrap: wrap; gap: 12px 18px; justify-content: end; }
 .site-footer .footer-note > a { margin-left: 0; }
+
+/* Public profile cards are opaque metadata, with the same three-column rhythm
+   as native. This does not alter viewer/demo disclosure or load originals. */
+.public-profile { max-width: 760px; }
+.public-profile-intro { padding: 36px 0 32px; }
+.public-profile-identity { display: flex; align-items: center; gap: 22px; min-width: 0; }
+.public-profile-identity > div:last-child { min-width: 0; }
+.public-profile-identity h1 { font-size: clamp(24px, 4vw, 36px); overflow-wrap: anywhere; margin: 8px 0; letter-spacing: -.04em; }
+.profile-avatar { width: 84px; height: 84px; flex-shrink: 0; display: grid; place-items: center; background: var(--pk-color-elevated); border: 1px solid var(--line); border-radius: 50%; font: 700 30px var(--display-font); }
+.public-profile-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 28px; font-size: 14px; }
+.public-profile-count strong { font: 700 22px var(--display-font); }
+.public-profile-count .profile-bio { flex-basis: 100%; }
+.public-profile-intro .profile-access { max-width: none; justify-items: start; text-align: left; margin-top: 20px; padding-top: 20px; gap: 8px; }
+.public-profile .moment-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.public-profile .moment-card { aspect-ratio: 9 / 16; min-height: 0; padding: clamp(8px, 2vw, 18px); border-radius: var(--pk-radius-sm); gap: 8px; background: var(--pk-color-surface); }
+.public-profile .moment-top { font-size: clamp(8px, 1.8vw, 10px); }
+.public-profile .moment-top svg { width: 14px; height: 14px; }
+.public-profile .moment-center { --brand-mark-height: clamp(20px, 5vw, 34px); font-size: clamp(10px, 2.3vw, 14px); gap: 8px; }
+.public-profile .moment-bottom { font-size: clamp(9px, 2vw, 12px); }
+@media (max-width: 400px) {
+  .public-profile-identity { gap: 14px; }
+  .profile-avatar { width: 60px; height: 60px; font-size: 24px; }
+  .public-profile .section-heading { align-items: start; gap: 8px; }
+  .public-profile .hidden-label { font-size: 10px; }
+}

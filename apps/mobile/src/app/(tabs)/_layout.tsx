@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Tabs, usePathname } from 'expo-router';
+import { router, Tabs, usePathname } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, material, tokens } from '../../components/ui';
@@ -16,8 +16,13 @@ export default function TabsLayout() {
     tabBarLabelStyle: { fontSize: 10, fontWeight: '600', paddingTop: 3 },
     sceneStyle: { backgroundColor: colors.background },
   }}>
-    <Tabs.Screen name="inbox" options={{ title: 'Inbox', tabBarItemStyle: styles.sideTab, tabBarIcon: ({ color, size }) => <Feather name="message-circle" size={size} color={color} /> }} />
-    <Tabs.Screen name="index" options={{
+    <Tabs.Screen name="inbox" options={{ title: 'Chats', tabBarItemStyle: styles.sideTab, tabBarIcon: ({ color, size }) => <Feather name="message-circle" size={size} color={color} /> }} />
+    <Tabs.Screen name="index" listeners={{ tabPress: event => {
+      event.preventDefault();
+      // Explicit empty values overwrite a previous thread's peer binding when
+      // Router reuses the Camera tab. Thread Camera navigation sets fresh IDs.
+      router.navigate({ pathname: '/', params: { recipientAccountId: '', recipientUsername: '', senderAccountId: '', conversationId: '' } });
+    } }} options={{
       title: 'Camera',
       tabBarAccessibilityLabel: 'Camera, open the in-app camera',
       tabBarIconStyle: { width: 48, height: 40 },

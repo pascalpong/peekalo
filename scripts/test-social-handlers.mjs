@@ -90,3 +90,13 @@ test('operator inspection and decisions use restricted audited RPC, never expose
   assert.equal((await f.handlers.operatorSocialItem('message', target)(f.request({ action: 'approve', reason: '' }))).status, 400);
   assert.equal((await f.handlers.operatorSocialItem('message', target)(f.request({ action: 'approve', reason: 'x', body: 'bypass' }))).status, 400);
 });
+
+
+test('routed conversation reads authorize current membership with server actor independently of list pagination', async () => {
+  const f = fixture(); const result = await f.handlers.conversation(target)(f.request());
+  assert.equal(result.status, 200); privateResponse(result);
+  assert.deepEqual(f.calls, [{ name: 'peekalo_social_get_conversation', args: { p_actor: actor, p_conversation: target } }]);
+  assert.equal((await f.handlers.conversation('bad')(f.request())).status, 400);
+  const denied = fixture({ authError: new sharing.ApiError(401, 'sign_in_required') });
+  assert.equal((await denied.handlers.conversation(target)(denied.request())).status, 401); assert.equal(denied.calls.length, 0);
+});

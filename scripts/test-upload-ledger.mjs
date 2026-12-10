@@ -153,10 +153,11 @@ try {
     });
     await t.test('completion and quota checks serialize even when the old attempt deadline passes before commit', async () => {
       const id = await owner(db); const post = await reserve(db, id, randomUUID(), 'photo', 1);
-      await db.query("update peekalo_posts set upload_expires_at=clock_timestamp()+interval '500 milliseconds' where id=$1", [post.id]);
       const publisher = await connect(); const contender = await connect();
       await publisher.query('begin');
       try {
+        // Connection setup must not consume the short publication window.
+        await publisher.query("update peekalo_posts set upload_expires_at=clock_timestamp()+interval '500 milliseconds' where id=$1", [post.id]);
         assert.equal(await finish(publisher, post), true);
         await new Promise(resolve => setTimeout(resolve, 550));
         const pending = reserve(contender, id, randomUUID(), 'photo', 1).then(result => ({ result }), error => ({ error }));

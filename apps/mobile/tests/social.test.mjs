@@ -93,12 +93,13 @@ function find(node, predicate) {
 const textContent = node => node == null || typeof node === 'boolean' ? '' : typeof node !== 'object' ? String(node) : Array.isArray(node) ? node.map(textContent).join('') : textContent(node.props?.children);
 function harness(t, name, props = {}, options = {}) {
   let bootstrapAttempts = 0;
-  const cells = [], requests = [], listeners = new Set(), appListeners = new Set(), ticks = new Set();
+  const cells = [], requests = [], listeners = new Set(), appListeners = new Set(), ticks = new Set(), navigations = [];
   let cursor = 0, tree, component, focused, cleanup, mounted = true, counter = 0, signal, status, removed = 0;
   let session = { user: { id: 'fixture-viewer' } };
   const same = (a, b) => a?.length === b?.length && a.every((v, i) => Object.is(v, b[i]));
   const render = () => { cursor = 0; tree = component({ accountId: 'fixture-viewer', postId: 'fixture-post', ...props }); };
   const react = {
+    useEffect(fn) { fn(); },
     useState(initial) { const index = cursor++; if (!(index in cells)) cells[index] = initial; return [cells[index], value => { assert(mounted, 'Late social completion after unmount'); cells[index] = typeof value === 'function' ? value(cells[index]) : value; render(); }]; },
     useRef(initial) { const index = cursor++; return cells[index] ??= { current: initial }; },
     useCallback(fn, deps) { const index = cursor++; if (!cells[index] || !same(cells[index].deps, deps)) cells[index] = { fn, deps }; return cells[index].fn; },
@@ -108,12 +109,12 @@ function harness(t, name, props = {}, options = {}) {
   const apiRequest = (path, options = {}) => { const pending = deferred(); requests.push({ path, ...options, ...pending }); return pending.promise; };
   const module = clientModule(apiRequest);
   const jsx = (type, props) => ({ type, props });
-  const adapters = { react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useFocusEffect(callback) { focused = callback; } },
+  const adapters = { react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { router: Object.fromEntries(['navigate', 'push'].map(method => [method, value => navigations.push({ method, value })])), useFocusEffect(callback) { focused = callback; } },
     'react-native': { ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', Text: 'Text', TextInput: 'TextInput', View: 'View', StyleSheet: { create: value => value }, AppState: { currentState: 'active', addEventListener(_event, callback) { appListeners.add(callback); return { remove() { appListeners.delete(callback); } }; } } },
     '../lib/sharing-client': { apiRequest, getSharingClient: async () => { bootstrapAttempts++; if (options.failBootstrap && bootstrapAttempts === 1) throw new Error('fixture bootstrap unavailable'); return client; }, newIdempotencyKey: () => `fixture-key-${++counter}` },
-    '../lib/social-client': module, './received-moment': { ReceivedMoment: 'ReceivedMoment' }, './ui': { colors: {}, tokens: { space: {}, radius: {}, type: {} }, typography: {} } };
+    '../lib/social-client': module, './received-moment': { ReceivedMoment: 'ReceivedMoment' }, './ui': { colors: {}, tokens: { space: {}, radius: {}, type: {}, font: {} }, typography: {} } };
   const exported = {};
-  vm.runInNewContext(source + '\nexports.__detail = ConversationDetail; exports.__safety = SocialSafety;', { exports: exported, AbortController, setInterval(callback) { ticks.add(callback); return callback; }, clearInterval(callback) { ticks.delete(callback); }, require: name => { assert(Object.hasOwn(adapters, name), `Unexpected ${name}`); return adapters[name]; } });
+  vm.runInNewContext(source + '\nexports.__detail = ConversationDetail; exports.__safety = SocialSafety; exports.__selected = SelectedConversation; exports.__picker = MomentPicker;', { exports: exported, AbortController, setInterval(callback) { ticks.add(callback); return callback; }, clearInterval(callback) { ticks.delete(callback); }, require: name => { assert(Object.hasOwn(adapters, name), `Unexpected ${name}`); return adapters[name]; } });
   component = exported[name]; render(); cleanup = focused();
   const close = () => { if (!mounted) return; cleanup?.(); cleanup = undefined; mounted = false; };
   t.after(close);
@@ -123,14 +124,14 @@ function harness(t, name, props = {}, options = {}) {
       await flush(); if (!Object.hasOwn(data, 'epoch')) assert.notEqual(requests.at(-1).path, '/api/social/epoch'); requests.at(-1).resolve(data);
       await flush(); assert.equal(requests.at(-1).path, '/api/social/epoch'); requests.at(-1).resolve({ epoch }); await flush();
     },
-    press(label) { const node = find(tree, node => node.props?.label === label || (typeof node.props?.onPress === 'function' && textContent(node) === label)); assert(node, `Missing ${label}`); assert(!node.props.disabled, `Disabled ${label}`); node.props.onPress(); },
+    press(label) { const node = find(tree, node => node.props?.label === label || node.props?.accessibilityLabel === label || (typeof node.props?.onPress === 'function' && textContent(node) === label)); assert(node, `Missing ${label}`); assert(!node.props.disabled, `Disabled ${label}`); node.props.onPress(); },
     input(label, value) { const node = find(tree, node => node.props?.label === label && node.props?.onChange); assert(node, `Missing input ${label}`); node.props.onChange(value); },
     text: () => textContent(tree), error: () => find(tree, node => node.props?.error)?.props.error, has: label => !!find(tree, node => node.props?.label === label),
     signal(payload = {}) { signal(payload); }, status(value) { status(value); },
     background() { for (const callback of appListeners) callback('background'); }, foreground() { for (const callback of appListeners) callback('active'); },
     auth(id) { session = id ? { user: { id } } : null; for (const callback of listeners) callback(id ? 'SIGNED_IN' : 'SIGNED_OUT', session); },
     tick() { for (const callback of ticks) callback(); }, props(value) { Object.assign(props, value); render(); }, node(predicate) { return find(tree, predicate); }, close, removed: () => removed,
-    inputValue(label) { return find(tree, node => node.props?.label === label && node.props?.onChange)?.props.value; },
+    inputValue(label) { return find(tree, node => node.props?.label === label && node.props?.onChange)?.props.value; }, navigations,
   };
 }
 const comment = (extra = {}) => ({ commentId: 'fixture-comment', postId: 'fixture-post', authorAccountId: 'fixture-peer', authorUsername: null, body: 'Generated approved comment', status: 'approved', createdAt: '2026-10-30', ...extra });
@@ -171,18 +172,18 @@ test('late completions after unmount cannot resurrect text or keep a realtime jo
 });
 
 test('new sender request has a stable key on uncertain retry, then rotates after confirmed success', async t => {
-  const h = harness(t, 'Conversations'); await h.load({ items: [], nextCursor: null }); h.input('Conversation username', '@fixture_peer'); h.press('Request a conversation');
+  const h = harness(t, 'Conversations'); await h.load({ items: [], nextCursor: null }); h.press('New conversation'); h.input('Conversation username', '@fixture_peer'); h.press('Request a conversation');
   const first = h.requests.at(-1); assert.equal(first.body.username, 'fixture_peer'); first.reject(new Error('fixture transient')); await h.load({ items: [], nextCursor: null });
   h.press('Request a conversation'); const retry = h.requests.at(-1); assert.equal(retry.body.requestKey, first.body.requestKey); retry.resolve({ conversationId: 'fixture-chat' }); await h.load({ items: [], nextCursor: null });
-  h.input('Conversation username', 'fixture_peer'); h.press('Request a conversation'); assert.notEqual(h.requests.at(-1).body.requestKey, first.body.requestKey);
+  h.press('Back to conversations'); h.press('New conversation'); h.input('Conversation username', 'fixture_peer'); h.press('Request a conversation'); assert.notEqual(h.requests.at(-1).body.requestKey, first.body.requestKey);
 });
 
 const conversation = { conversationId: 'fixture-conversation', peerAccountId: 'fixture-peer', peerUsername: null, requestState: 'accepted', incoming: true, createdAt: '2026-10-30' };
 test('selected conversation stays mounted with an access mask while periodic membership reauthorizes', async t => {
-  const h = harness(t, 'Conversations'); await h.load({ items: [conversation], nextCursor: null }); h.press('Open conversation with Account awaiting review');
+  const h = harness(t, '__selected', { conversationId: conversation.conversationId }); await h.load(conversation);
   const detail = h.node(node => node.props?.conversation); assert.equal(detail.props.authorized, true);
   h.tick(); await flush(); const checking = h.node(node => node.props?.conversation); assert(checking); assert.equal(checking.type, detail.type); assert.equal(checking.props.authorized, false);
-  await h.load({ items: [conversation], nextCursor: null }); assert.equal(h.node(node => node.props?.conversation).props.authorized, true);
+  await h.load(conversation); assert.equal(h.node(node => node.props?.conversation).props.authorized, true);
   h.tick(); await flush(); h.requests.at(-1).reject(new Error('fixture revoked')); await flush(); assert.equal(h.node(node => node.props?.conversation), undefined);
 });
 
@@ -256,4 +257,50 @@ test('unconfirmed social safety replies never claim a report or account block su
   const h = harness(t, '__safety', { target: { kind: 'comment', id: 'fixture-comment' }, peerAccountId: 'fixture-peer', onClose() {}, onBlocked() { blocked++; } }); await h.load({ epoch: '1' });
   h.press('○ Something else'); h.press('Submit private report'); h.requests.at(-1).resolve({}); await h.load({ epoch: '1' }); assert(!h.text().includes('Report received'));
   h.press('Block this account'); h.press('Confirm account block'); h.requests.at(-1).resolve({ blocked: false }); await h.load({ epoch: '1' }); assert.equal(blocked, 0);
+});
+
+test('an explicit conversation opens independently of the current paginated list', async t => {
+  const h = harness(t, 'Conversations', { initialConversation: conversation.conversationId }); await h.load({ items: [], nextCursor: null });
+  assert.equal(h.node(node => node.props?.conversationId === conversation.conversationId)?.props.accountId, 'fixture-viewer');
+  assert.equal(h.inputValue('Conversation username'), undefined);
+});
+
+test('a confirmed new or existing request opens its returned conversation even when outside the refreshed page', async t => {
+  const h = harness(t, 'Conversations'); await h.load({ items: [], nextCursor: null }); h.press('New conversation'); h.input('Conversation username', 'fixture_peer'); h.press('Request a conversation');
+  h.requests.at(-1).resolve({ ...conversation, conversationId: 'fixture-off-page' }); await h.load({ items: [], nextCursor: null });
+  assert.equal(h.node(node => node.props?.conversationId === 'fixture-off-page')?.props.accountId, 'fixture-viewer');
+});
+
+test('single conversation reads require fresh membership and discard late authorization after account change', async t => {
+  const h = harness(t, '__selected', { conversationId: conversation.conversationId }); await flush(); h.requests.at(-1).resolve({ epoch: '1' }); await flush();
+  const pending = h.requests.at(-1); assert.equal(pending.path, '/api/social/conversations/fixture-conversation'); assert.equal(pending.expectedAccountId, 'fixture-viewer');
+  h.auth('fixture-other'); assert.equal(pending.signal.aborted, true); pending.resolve(conversation); await flush(); assert.equal(h.node(node => node.props?.conversation), undefined);
+});
+
+test('thread camera preselection pins sender and recipient account IDs while peer profiles need an approved name', async t => {
+  const h = harness(t, '__detail', { conversation, authorized: true }); await h.load({ items: [], nextCursor: null }); assert.equal(h.has('Open their profile'), false);
+  h.press('Take a moment for this chat'); const camera = h.navigations.at(-1); assert.equal(camera.method, 'navigate'); assert.equal(camera.value.pathname, '/');
+  assert.equal(camera.value.params.recipientAccountId, 'fixture-peer'); assert.equal(camera.value.params.senderAccountId, 'fixture-viewer');
+  assert.equal(camera.value.params.conversationId, conversation.conversationId);
+  h.props({ conversation: { ...conversation, peerUsername: 'fixture_peer' } }); h.press('Open their profile'); assert.equal(h.navigations.at(-1).value.params.username, 'fixture_peer');
+});
+
+test('thread bubbles present server pages chronologically with reviewed text kept distinct', async t => {
+  const h = harness(t, '__detail', { conversation, authorized: true }); await h.load({ items: [
+    { messageId: 'newest', authorAccountId: 'fixture-viewer', body: 'Generated newest', kind: 'text', status: 'moderation_pending' },
+    { messageId: 'oldest', authorAccountId: 'fixture-peer', body: 'Generated oldest', kind: 'text', status: 'approved' },
+  ], nextCursor: null });
+  assert(h.text().indexOf('Generated oldest') < h.text().indexOf('Generated newest')); assert(h.text().includes('Waiting for safety review'));
+});
+
+test('existing-moment picker offers only ready owner cards with a nonrevoked grant for this exact peer', async t => {
+  const sent = []; const h = harness(t, '__picker', { recipientAccountId: 'fixture-peer', onSend: postId => sent.push(postId), disabled: false });
+  await h.load({ items: [
+    { postId: 'approved-peer', kind: 'photo', status: 'ready', recipients: [{ accountId: 'fixture-peer', revoked: false }] },
+    { postId: 'wrong-peer', kind: 'photo', status: 'ready', recipients: [{ accountId: 'other', revoked: false }] },
+    { postId: 'revoked-peer', kind: 'photo', status: 'ready', recipients: [{ accountId: 'fixture-peer', revoked: true }] },
+    { postId: 'pending-review', kind: 'video', status: 'moderation_pending', recipients: [{ accountId: 'fixture-peer', revoked: false }] },
+  ] });
+  h.press('Send photo moment reference 1'); assert.deepEqual(sent, ['approved-peer']); assert.equal(h.has('Send photo moment reference 2'), false); assert.equal(h.has('Send video moment reference 1'), false);
+  assert(h.requests.every(request => request.path.endsWith('/epoch') || request.path === '/api/posts'));
 });

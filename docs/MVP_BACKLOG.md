@@ -2,7 +2,18 @@
 
 Prepared 15 October 2026. Feature checklist; unchecked items remain unfinished even when part of a shell exists. Product rules and sources live in [the plan](PEEKALO_PLAN.md); execution order and actual verification live in [the build board](BUILD_BOARD.md). The mobile/web foundation is complete with iOS simulator and physical Android startup verified. Local photo/video shutter, review, Retake and Discard are implemented. The user confirms matching preview/photo framing and hold/release video recording with playback on Samsung; earlier photo capture and Retake are also confirmed. Duration, audio, lifecycle/permission, front-camera and physical iOS evidence remain pending. A local prototype does not complete the server/security/device checks below.
 
+## Current redesign — D-29, 19 November 2026
+
+Implemented locally; hosted rollout, remaining device evidence and distribution gates are tracked on the build board. The [product plan, section 4.1](PEEKALO_PLAN.md#41-profile-and-conversations-redesign--19-november-2026) owns the detailed flow and acceptance checks. Complete the remaining verification before the next Android distribution candidate.
+
+- [x] RD-01: inventory/reuse existing profile, grant and social code; implement safe own/visitor contracts, private provisional access counts, separate owner-preview authorization and screen flow in the Veil style. Local SQL/handler/delivery evidence is on the board. Count meaning/public visibility remain provisional P-08; hosted rollout is separate.
+- [x] RD-02: implement native own/visited profiles, three-column hidden grid, private provisional access counts, per-card audience controls, separate owner preview and safe public-web alignment. Local SQL/native lifecycle and layout evidence is on the board; cross-surface/physical-device verification remains RD-04.
+- [x] RD-03: conversation-first Chats, reachable independent direct media requests, identity-verified thread Camera preselection and retry-safe references to existing owner moments. Preserve separate conversation/media permissions, moderation and comments; local source/authorization evidence is on the board. Runtime/device integration remains RD-04.
+- [ ] RD-04: local candidate passes 871 workspace tests, 136 generated local HTTP assertions, native/browser inspection and Android release-mode compilation. Finish actual Samsung capture/send/receive/photo/video/audio/lifecycle, larger-text visual and hosted single-use-link checks on the coordinated candidate. Physical iOS, signing and policy/operations gates remain separate; exact evidence is on the board.
+
 ## Milestone 1: prove the central behavior
+
+- [ ] VEIL-01: approved D-27 source implementation and workspace checks pass across native, product web and marketing. Browser design checks pass. Native visual verification and rollout are pending on the build board.
 
 - [x] WEB-SPLIT-01: D-23 separate marketing website (`apps/site`, port 3100) and product web app/API (`apps/web`, port 3101), shared `@peekalo/design`/`@peekalo/web-ui`, configured cross-app links and compatible redirects. Locked install, workspace checks, both production builds/native JS exports, origin/proxy regression and production browser/HTTP checks pass. Both Linux ARM64 standalone container build/smoke checks pass; hosted CI/AMD64 and Free public-preview evidence are now recorded under HOST-01 on the build board. Keep origins configured on both servers, waitlist closed and paid hosting deferred.
 - [x] BRAND-01: D-22 canonical logo artwork across native/web, including full wordmark, camera/account/footer/reveal, and common launcher/favicon mark. Generated-asset checks, lint/types, exports/build, production browser and running iOS simulator checks pass. Native launcher binary rollout and physical-device/live-camera contrast remain pending separately.
@@ -23,7 +34,7 @@ Prepared 15 October 2026. Feature checklist; unchecked items remain unfinished e
 - [x] Pass 31 local tests: ten photo-session, fourteen video-session and seven framing tests; mobile lint and TypeScript pass. This is local implementation evidence.
 - [ ] Complete photo/video Retake/Discard, front-camera and lifecycle verification on physical Android and iOS, including leaving the screen or backgrounding during preparation, capture, recording and review; stale results must not reopen review. Confirm best-effort cache cleanup and document failures without claiming byte erasure.
 - [ ] Complete consistent 9:16 framing and fixed-logo verification on physical devices (Samsung preview/photo framing confirmed); use difference blend only where reliable, with a readable fallback. Physical iOS evidence remains pending.
-- [ ] Bottom navigation: Inbox left, prominent Camera button in the center, Profile right; tapping Camera opens the in-app camera.
+- [ ] Bottom navigation: Chats (redesigned Inbox) left, prominent Camera button in the center, Profile right; tapping Camera opens the in-app camera.
 - [ ] Allow sharing only from in-app captures; no gallery, photo-library or file import actions or permissions.
 - [ ] Review/retake/discard capture, then select recipient accounts or create a single-use link. Photo/video review and connected recipient/link actions are implemented; REL-02 adds retained Profile controls and authoritative allowance checks. See the board for actual device/hosted evidence.
 - [ ] Handle camera/microphone denial and recording interruptions; do not send partial captures or auto-save to the photo library.
@@ -98,8 +109,8 @@ Meaningful backend/security checks:
 
 REL-06 implements these native social features locally, with generated authorization/lifecycle/recovery evidence recorded on the build board. Unchecked acceptance below retains the hosted rollout, actual operator/contact and signed-device requirements; local source tests do not close those gates. Generic push remains optional.
 
-- [ ] Username lookup, chosen-recipient sharing and chronological “Shared with you” list in Inbox.
-- [ ] Profile with maximum three active hidden media cards. REL-02 implements real own/public inventories using opaque placeholders, owner deletion and link/recipient controls; remaining rollout/device evidence is on the board.
+- [ ] Username lookup, chosen-recipient sharing and received moments/requests reachable from conversation-first Chats (D-29/RD-03).
+- [ ] Instagram-style own/visited profile with a three-column grid and maximum three active hidden media cards (D-29/RD-02). REL-02 implements real own/public inventories using opaque placeholders, owner deletion and link/recipient controls; reuse those behaviors and verify the redesigned journey separately.
 - [ ] Flat comments; author deletion, post-owner removal, reports and rate limits.
 - [ ] 1:1 conversations with first-sender accept/decline, text messages and owner-sent existing-post references.
 - [ ] Durable storage, private realtime update signals and authorized data fetches.
@@ -120,7 +131,7 @@ REL-06 implements these native social features locally, with generated authoriza
 - [ ] Check current social-app child-safety and store requirements for the selected audience.
 - [ ] Physical-device tests: recording started before reveal and during it, mirroring/sharing, screenshot shortcuts, interruptions, Control Center, app switcher, orientation, navigation and repeated mounts.
 - [ ] Camera/microphone permission-denied tests; no photo-library access requested for the capture-only sharing flow.
-- [ ] Clear-media cache/storage checks, telemetry redaction, no protected-screen session replay.
+- [ ] Clear-media cache/storage checks, telemetry redaction, no protected-screen session replay. REL-07 corrects the Android received-photo network disk-cache path in source and adds pinned-native-adapter regressions; physical generated-only cache/decode/latency and historical-cache assessment remain pending. See the build board for artifact identities and limits.
 - [ ] Separate staging/production, migration rollback, backup/restore and failed-worker recovery. REL-05 source adds exact-backend/environment/serving guards, bounded retry maintenance, admin-only writer settlement and monotonic recovery checkpoints. Generated isolated snapshot/actual migration rollback/reapply drills pass; actual separate production setup, provider/offsite inventory/restore and complete latest recovery evidence remain gates.
 - [ ] Alerts for crashes, worker failures, abnormal link traffic and spending. REL-05 packages the maintenance runner, five/fifteen-minute scheduler templates, aggregate worker/abuse watchdog and redacted failure hooks. Actual scheduler deployment, dead-man/recipient delivery and provider crash/traffic/spend alert configuration remain unverified; no purchases/upgrades are authorized.
 - [ ] Signed release builds and reviewer/test accounts with non-sensitive sample media.

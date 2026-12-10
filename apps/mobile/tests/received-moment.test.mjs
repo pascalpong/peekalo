@@ -45,7 +45,7 @@ function find(node, predicate) {
   return predicate(node) ? node : find(node.props?.children, predicate);
 }
 const text = value => Array.isArray(value) ? value.map(text).join('') : typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-function harness(t, { request, skew = 0, signedIn = true, platform = 'android', protection = {}, kind = 'photo', videoStatus = 'readyToPlay', imageReady = true, captureStatus = 'clear', status, photoLoad } = {}) {
+function harness(t, { request, skew = 0, signedIn = true, platform = 'android', protection = {}, kind = 'photo', videoStatus = 'readyToPlay', imageReady = true, captureStatus = 'clear', status, photoLoad, ownerPreview = false } = {}) {
   const players = [], playbackEvents = [];
   const photoCalls = [];
   let videoChild = null;
@@ -80,7 +80,7 @@ function harness(t, { request, skew = 0, signedIn = true, platform = 'android', 
     pendingEffects.clear();
   };
   const render = () => {
-    cursor = 0; tree = component({ postId, kind });
+    cursor = 0; tree = component({ postId, kind, ownerPreview });
     renderVideo();
     const image = find(tree, node => node.type === 'Image');
     const imageKey = image ? JSON.stringify(image.props.source) : null;
@@ -182,7 +182,7 @@ function harness(t, { request, skew = 0, signedIn = true, platform = 'android', 
     getSession: async () => ({ data: { session } }),
     onAuthStateChange(listener) { subscribers.add(listener); return { data: { subscription: { unsubscribe: () => subscribers.delete(listener) } } }; },
   } };
-  const grant = (patch = {}) => ({ leaseId, mediaUrl: `${origin}/api/view/media/${leaseId}`, grantedMs: 2000, remainingMs: 8000, expiresAt: new Date(epoch + time.now() + 2000).toISOString(), ...patch });
+  const grant = (patch = {}) => ({ leaseId, mediaUrl: `${origin}/api/view/${ownerPreview ? 'owner/media' : 'media'}/${leaseId}`, grantedMs: 2000, remainingMs: ownerPreview ? 10000 : 8000, expiresAt: new Date(epoch + time.now() + 2000).toISOString(), ...patch });
   const jsx = (type, props) => ({ type, props });
   const imports = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -194,11 +194,11 @@ function harness(t, { request, skew = 0, signedIn = true, platform = 'android', 
     '../lib/sharing-client': {
       SharingError, newIdempotencyKey: randomUUID, getSharingClient: async () => client, resolveApiUrl: path => `${origin}${path}`,
       apiRequest: async (path, options) => {
-        if (path === '/api/view/direct/status') {
+        if (path === (ownerPreview ? '/api/view/owner/status' : '/api/view/direct/status')) {
           statusCalls.push({ ...options, account: session?.user.id });
           return status ? status(statusCalls.at(-1), statusCalls.length) : { remainingMs: 10_000, kind, state: 'available' };
         }
-        assert.equal(path, '/api/view/direct');
+        assert.equal(path, ownerPreview ? '/api/view/owner/lease' : '/api/view/direct');
         const entry = { ...options, account: session?.user.id, token: session?.access_token }; calls.push(entry);
         return request ? request(entry, calls.length, { time, grant }) : grant();
       },
@@ -812,3 +812,21 @@ test('account switch invalidates a late balance from the previous viewer', async
   pending.resolve({ remainingMs: 10_000, kind: 'photo', state: 'available' }); await flush();
   assert.equal(h.remaining(), 0); h.press(); await flush(); assert.equal(h.calls.length, 0);
 });
+
+
+test('owner preview rotates delivery sessions per hold, caps a hold at ten seconds and spends no recipient allowance', async t => {
+  const h = harness(t, { ownerPreview: true }); await h.ready();
+  assert.equal(h.calls.length, 0); h.press(); await h.ready(); assert(h.imageVisible());
+  assert.equal(h.photoCalls[0].ownerPreview, true); const first = h.calls[0].body.sessionId;
+  await h.time.advance(10_000); assert(!h.image()); assert(h.calls.every(call => call.body.sessionId === first));
+  h.press(); await h.ready(); assert(h.imageVisible()); assert.notEqual(h.calls.at(-1).body.sessionId, first);
+  h.release(); await h.ready(); assert(!h.image());
+});
+
+for (const interruption of ['background', 'account', 'unfocus']) {
+  test(`owner preview hides and cancels delivery on ${interruption}`, async t => {
+    const h = harness(t, { ownerPreview: true, kind: 'video' }); await h.ready(); h.press(); await h.ready();
+    if (interruption === 'account') h.account('account-b'); else h[interruption]();
+    await h.ready(); assert.equal(h.video(), undefined); assert(h.players.every(player => !player.playing));
+  });
+}

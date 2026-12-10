@@ -129,3 +129,14 @@ test('the fixture username is reserved before profile storage and public real-pr
   assert.equal(lookup.status, 404); assert.deepEqual(await lookup.json(), { error: 'unavailable' });
   assert.deepEqual(f.calls, []);
 });
+
+
+test('recipient grants accept one stable target and never trust a client-supplied owner', async () => {
+  const f = fixture(); const result = await f.handlers.recipient(post)(f.request('/api/posts/x/recipients', { value: { accountId: nonce, owner: nonce } }));
+  assert.equal(result.status, 200); privateResponse(result);
+  assert.deepEqual(f.calls, [{ name: 'peekalo_grant_account', args: { p_owner: owner, p_post: post, p_recipient: nonce } }]);
+  for (const value of [{}, { accountId: nonce, username: 'someone' }, { accountId: 'bad' }]) {
+    assert.equal((await f.handlers.recipient(post)(f.request('/api/posts/x/recipients', { value }))).status, 400);
+  }
+  assert.equal(f.calls.length, 1);
+});

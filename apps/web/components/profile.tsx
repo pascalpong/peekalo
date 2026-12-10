@@ -12,7 +12,7 @@ const moments = [
 export function Profile() {
   return (
     <Shell>
-      <main id="main" className="profile-main">
+      <main id="main" className="profile-main public-profile">
         <section className="profile-intro" aria-labelledby="profile-name">
           <BrandMark />
           <span className="eyebrow">PUBLIC PROFILE · SAMPLE</span>

@@ -1,5 +1,5 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { apiRequest, getSharingClient, newIdempotencyKey } from '../lib/sharing-client';
 import { createSocialResource, readSocial, socialPageUrl, subscribeSocialSignals, type Comment, type Conversation, type Message, type SocialCursor, type SocialPage, type SocialSnapshot } from '../lib/social-client';
@@ -15,7 +15,7 @@ function Input({ label, value, onChange, disabled, max = 1000 }: { label: string
 const peerLabel = (username: string | null) => username ? `@${username}` : 'Account awaiting review';
 
 /** Private channel content is ignored. Every update returns through authorized HTTP. */
-function useSocial<T>(path: string, accountId: string, onInterrupted?: () => void) {
+export function useSocial<T>(path: string, accountId: string, onInterrupted?: () => void) {
   const interrupted = useRef(onInterrupted); interrupted.current = onInterrupted;
   const [state, setState] = useState<SocialSnapshot<T>>({ data: null, busy: true, error: null });
   const resource = useRef<ReturnType<typeof createSocialResource<T>> | null>(null);
@@ -90,38 +90,54 @@ function useRequestKey() {
   }, { reset: () => { pending.current = null; } });
 }
 
-export function Conversations({ accountId }: { accountId: string }) {
+export function Conversations({ accountId, initialConversation, onThreadChange }: { accountId: string; initialConversation?: string; onThreadChange?: (open: boolean) => void }) {
   const [cursor, setCursor] = useState<SocialCursor | null>(null);
-  const [selected, setSelected] = useState<Conversation | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialConversation ?? null);
+  useEffect(() => { onThreadChange?.(selected !== null); }, [onThreadChange, selected]);
+  const [composing, setComposing] = useState(false);
   const [username, setUsername] = useState('');
   const keyFor = useRequestKey();
-  const state = useSocial<SocialPage<Conversation>>(socialPageUrl('/api/social/conversations', cursor), accountId);
-  // Details are re-read separately. A vanished conversation never keeps old text.
-  const selectedCurrent = selected && state.data?.items.find(item => item.conversationId === selected.conversationId);
+  const state = useSocial<SocialPage<Conversation>>(socialPageUrl('/api/social/conversations', cursor), accountId, () => { setSelected(null); setComposing(false); setUsername(''); });
   async function start() {
-    const target = username.trim().replace(/^@/, ''); if (!target) return;
-    const ok = await state.mutate(signal => apiRequest('/api/social/conversations', { body: { username: target, requestKey: keyFor(target) }, signal, expectedAccountId: accountId }));
-    if (ok) { keyFor.reset(); setUsername(''); }
+    const target = username.trim().toLowerCase().replace(/^@/, ''); if (!target) return;
+    let created: Conversation | undefined;
+    const ok = await state.mutate(async signal => {
+      created = await apiRequest<Conversation>('/api/social/conversations', { body: { username: target, requestKey: keyFor(target) }, signal, expectedAccountId: accountId });
+      if (!created?.conversationId) throw new Error('Unconfirmed conversation');
+    });
+    if (ok && created) { keyFor.reset(); setUsername(''); setComposing(false); setSelected(created.conversationId); }
   }
-  return <View style={styles.section}>
-    <Text accessibilityRole="header" style={typography.section}>Conversations</Text>
-    <Text style={typography.small}>Text waits for safety review. A new sender needs your acceptance. Moment access is accepted separately in Shared with you.</Text>
-    {selected && (selectedCurrent || state.busy) ? <>
+  return <View style={styles.conversations}>
+    {selected ? <>
       <Action label="Back to conversations" onPress={() => setSelected(null)} />
-      <ConversationDetail key={selected.conversationId} accountId={accountId} conversation={selectedCurrent || selected} authorized={!!selectedCurrent} onChanged={state.refresh} />
+      <SelectedConversation key={`${accountId}:${selected}`} accountId={accountId} conversationId={selected} onChanged={state.refresh} />
     </> : <>
-      <Input label="Conversation username" value={username} onChange={setUsername} max={32} disabled={state.busy} />
-      <Action label="Request a conversation" disabled={state.busy || !username.trim()} onPress={() => { void start(); }} />
-      {state.data?.items.length === 0 ? <Text style={typography.body}>No conversations yet.</Text> : null}
-      {state.data?.items.map(item => <View key={item.conversationId} style={styles.card}>
-        <Text style={typography.section}>{peerLabel(item.peerUsername)}</Text>
-        <Text style={typography.small}>{item.requestState === 'accepted' ? 'Conversation accepted' : item.requestState === 'declined' ? 'Request declined' : item.incoming ? 'Wants to talk to you' : 'Waiting for acceptance'}</Text>
-        <Action label={`Open conversation with ${peerLabel(item.peerUsername)}`} disabled={state.busy} onPress={() => setSelected(item)} />
-      </View>)}
-      <Pagination cursor={state.data?.nextCursor} onPage={setCursor} />
+      <View style={styles.threadHeading}><Text accessibilityRole="header" style={typography.section}>Conversations</Text><Action label={composing ? 'Cancel new conversation' : 'New conversation'} onPress={() => setComposing(value => !value)} /></View>
+      {composing ? <View style={styles.card}><Input label="Conversation username" value={username} onChange={setUsername} max={25} disabled={state.busy} /><Action label="Request a conversation" disabled={state.busy || !username.trim()} onPress={() => { void start(); }} /></View> : null}
+      {state.data?.items.length === 0 ? <View style={styles.quiet}><Text style={typography.section}>A little quiet here.</Text><Text style={typography.body}>Start a conversation with someone you know. Shared moments have their own access requests.</Text></View> : null}
+      {state.data?.items.map(item => <Pressable key={item.conversationId} accessibilityRole="button" accessibilityLabel={`Open conversation with ${peerLabel(item.peerUsername)}`} disabled={state.busy} onPress={() => setSelected(item.conversationId)} style={styles.peerRow}>
+        <View style={styles.peerAvatar}><Text style={styles.peerInitial}>{item.peerUsername?.[0].toUpperCase() ?? '?'}</Text></View>
+        <View style={styles.peerCopy}><Text style={typography.section}>{peerLabel(item.peerUsername)}</Text><Text style={typography.small}>{item.requestState === 'accepted' ? 'Conversation accepted' : item.requestState === 'declined' ? 'Request declined' : item.incoming ? 'Conversation request · tap to respond' : 'Waiting for acceptance'}</Text></View>
+        <Text style={styles.peerArrow} accessibilityElementsHidden>›</Text>
+      </Pressable>)}
+      {cursor || state.data?.nextCursor ? <Pagination cursor={state.data?.nextCursor} onPage={setCursor} /> : null}
+      <Text style={typography.small}>Text waits for safety review. Accepting a conversation does not accept moment access.</Text>
+      <Action label="Refresh conversations" onPress={state.refresh} disabled={state.busy} />
+      <State {...state} />
     </>}
-    <Action label="Refresh conversations" onPress={state.refresh} disabled={state.busy} />
+  </View>;
+}
+
+/** A selected thread authorizes independently of the current list page. */
+function SelectedConversation({ accountId, conversationId, onChanged }: { accountId: string; conversationId: string; onChanged: () => void }) {
+  const previous = useRef<Conversation | null>(null);
+  const state = useSocial<Conversation>(`/api/social/conversations/${conversationId}`, accountId, () => { previous.current = null; });
+  if (state.data) previous.current = state.data;
+  const conversation = state.data ?? (state.busy ? previous.current : null);
+  return <View style={styles.conversations}>
+    {conversation ? <ConversationDetail key={`${accountId}:${conversationId}`} accountId={accountId} conversation={conversation} authorized={!!state.data} onChanged={() => { state.refresh(); onChanged(); }} /> : null}
     <State {...state} />
+    {state.error ? <Action label="Retry conversation" onPress={state.refresh} disabled={state.busy} /> : null}
   </View>;
 }
 function ConversationDetail({ accountId, conversation, authorized, onChanged }: { accountId: string; conversation: Conversation; authorized: boolean; onChanged: () => void }) {
@@ -153,9 +169,10 @@ function ConversationDetail({ accountId, conversation, authorized, onChanged }: 
   // An invalidation removes the viewer together with the authorized discussion.
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={typography.section}>{peerLabel(conversation.peerUsername)}</Text>
+    <View style={styles.row}>{conversation.peerUsername ? <Action label="Open their profile" onPress={() => router.push({ pathname: '/u/[username]', params: { username: conversation.peerUsername! } })} /> : null}<Action label="Take a moment for this chat" disabled={state.busy || !state.data || conversation.requestState === 'declined'} onPress={() => router.navigate({ pathname: '/', params: { recipientAccountId: conversation.peerAccountId, recipientUsername: conversation.peerUsername ?? '', senderAccountId: accountId, conversationId: conversation.conversationId } })} /></View>
     {conversation.requestState === 'pending' && conversation.incoming ? <View style={styles.row}><Action label="Accept conversation" disabled={state.busy} onPress={() => { void respond(true); }} /><Action label="Decline conversation" disabled={state.busy} onPress={() => { void respond(false); }} /></View> : null}
     {viewing && state.data ? <><Action label="Close moment" onPress={() => setViewing(null)} /><ReceivedMoment key={viewing.postId} {...viewing} /></> : null}
-    {state.data?.items.map(message => <View key={message.messageId} style={[styles.card, styles.message, message.authorAccountId === accountId ? styles.outgoing : styles.incoming]}>
+    {state.data?.items.slice().reverse().map(message => <View key={message.messageId} style={[styles.card, styles.message, message.authorAccountId === accountId ? styles.outgoing : styles.incoming]}>
       <Text style={typography.small}>{message.authorAccountId === accountId ? 'You' : peerLabel(conversation.peerUsername)} · {message.status === 'moderation_pending' ? 'Waiting for safety review' : message.status === 'rejected' ? 'Not approved' : message.status === 'removed' ? 'Removed' : 'Approved'}</Text>
       {message.kind === 'moment' ? <><Text style={typography.section}>Hidden moment</Text><Text style={typography.small}>This references the original moment. Only its owner can grant access. Acceptance and remaining viewing time are checked when opened.</Text>{message.postId && message.authorAccountId !== accountId ? <Action label="Open referenced moment" disabled={state.busy} onPress={() => { void open(message); }} /> : null}{!message.postId ? <Text style={typography.small}>This moment reference is unavailable. Check Shared with you for any owner-created access request.</Text> : null}</> : message.body ? <Text selectable style={styles.body}>{message.body}</Text> : null}
       {message.authorAccountId === accountId && message.status !== 'removed' ? <Action label="Delete message" disabled={state.busy} onPress={() => { void state.mutate(signal => apiRequest(`/api/social/messages/${message.messageId}`, { method: 'DELETE', signal, expectedAccountId: accountId })); }} /> : null}
@@ -167,18 +184,19 @@ function ConversationDetail({ accountId, conversation, authorized, onChanged }: 
       <Input label="Write a message" value={text} onChange={setText} disabled={state.busy || !state.data} />
       <Action label="Send text for review" disabled={state.busy || !state.data || !text.trim()} onPress={() => { void send(); }} />
       <Action label={picking ? 'Hide your moments' : 'Choose an existing moment'} disabled={state.busy} onPress={() => setPicking(value => !value)} />
-      {picking ? <MomentPicker accountId={accountId} onSend={postId => { void send(postId); }} disabled={state.busy} /> : null}
+      {picking ? <MomentPicker accountId={accountId} recipientAccountId={conversation.peerAccountId} onSend={postId => { void send(postId); }} disabled={state.busy} /> : null}
     </> : <Text style={typography.body}>This conversation request was declined.</Text>}
     <Action label="Report or block this account" onPress={() => { setViewing(null); setTarget({ kind: 'account', id: conversation.peerAccountId }); }} />
     <Action label="Refresh messages" disabled={state.busy} onPress={state.refresh} />
     <State {...state} />
   </View>;
 }
-function MomentPicker({ accountId, onSend, disabled }: { accountId: string; onSend: (id: string) => void; disabled: boolean }) {
-  const state = useSocial<{ items: { postId: string; kind: string; status: string }[] }>('/api/posts', accountId);
-  return <View style={styles.card}><Text style={typography.small}>Choose one of your already captured moments. A reference never grants access or resets viewing time. Manage recipient access from Profile.</Text>
-    {state.data?.items.filter(item => item.status === 'ready').map((item, index) => <Action key={item.postId} label={`Send ${item.kind} moment reference ${index + 1}`} disabled={disabled || state.busy} onPress={() => onSend(item.postId)} />)}
-    {state.data && !state.data.items.some(item => item.status === 'ready') ? <Text style={typography.body}>No approved moments available. Capture from Camera first.</Text> : null}<State {...state} />
+function MomentPicker({ accountId, recipientAccountId, onSend, disabled }: { accountId: string; recipientAccountId: string; onSend: (id: string) => void; disabled: boolean }) {
+  const state = useSocial<{ items: { postId: string; kind: string; status: string; recipients?: { accountId?: string; revoked: boolean }[] }[] }>('/api/posts', accountId);
+  const available = state.data?.items.filter(item => item.status === 'ready' && item.recipients?.some(person => person.accountId === recipientAccountId && !person.revoked)) ?? [];
+  return <View style={styles.card}><Text style={typography.small}>Choose an approved moment already shared with this account. A reference never grants access or resets viewing time. Manage each card’s recipients from Profile.</Text>
+    {available.map((item, index) => <Action key={item.postId} label={`Send ${item.kind} moment reference ${index + 1}`} disabled={disabled || state.busy} onPress={() => onSend(item.postId)} />)}
+    {state.data && available.length === 0 ? <Text style={typography.body}>No approved moments shared with this account yet. Manage access from Profile or take a new moment.</Text> : null}<State {...state} />
   </View>;
 }
 
@@ -249,6 +267,9 @@ function SocialSafety({ accountId, target, peerAccountId, onClose, onBlocked }: 
   </View>;
 }
 const styles = StyleSheet.create({
+  conversations: { gap: tokens.space.md }, threadHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: tokens.space.sm },
+  peerRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.md, paddingVertical: tokens.space.md, borderBottomWidth: 1, borderColor: colors.border, minHeight: 76 },
+  peerAvatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, alignItems: 'center', justifyContent: 'center' }, peerInitial: { color: colors.text, fontFamily: tokens.font.display, fontSize: 20 }, peerCopy: { flex: 1, gap: 4 }, peerArrow: { color: colors.muted, fontSize: 28 }, quiet: { paddingVertical: tokens.space.lg, gap: tokens.space.sm },
   section: { marginVertical: tokens.space.lg, gap: tokens.space.md, borderTopWidth: 1, borderColor: colors.border, paddingTop: tokens.space.lg },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm },
   card: { borderWidth: 1, borderColor: colors.border, borderRadius: tokens.radius.md, padding: tokens.space.md, backgroundColor: colors.surface, gap: tokens.space.sm },

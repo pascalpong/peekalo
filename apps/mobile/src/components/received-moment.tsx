@@ -66,7 +66,7 @@ function ReceivedVideo({ source, reveal, canPlay, onReady, onError, position, pa
     surfaceType="textureView" allowsPictureInPicture={false} fullscreenOptions={{ enable: false }} />;
 }
 
-export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo' | 'video' }) {
+export function ReceivedMoment({ postId, kind, ownerPreview = false }: { postId: string; kind: 'photo' | 'video'; ownerPreview?: boolean }) {
   const [protectedScreen, setProtectedScreen] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   // One transport per deliberate hold: lease gaps cover/pause it without
@@ -88,6 +88,7 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
   const epoch = useRef(0);
   const held = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ownerHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeLease = useRef<Reveal | null>(null);
   const abort = useRef<AbortController | null>(null);
   const bounds = useRef({ width: 0, height: 0 });
@@ -109,6 +110,8 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
     photoRequest.current?.abort();
     photoRequest.current = null;
     if (timer.current) clearTimeout(timer.current);
+    if (ownerHoldTimer.current) clearTimeout(ownerHoldTimer.current);
+    ownerHoldTimer.current = null;
     if (expiry.current) clearTimeout(expiry.current);
     timer.current = null;
     expiry.current = null;
@@ -137,10 +140,10 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
     allowanceReady.current = false;
     setRemaining(null);
     if (!viewer) { setMessage('Sign in to view this moment.'); return; }
-    setMessage('Checking your viewing time…');
+    setMessage(ownerPreview ? 'Checking owner preview access…' : 'Checking your viewing time…');
     const current = () => mounted.current && !controller.signal.aborted && statusTurn.current === turn && identity.current === viewer;
     try {
-      const result = await apiRequest<{ remainingMs: number; kind: string; state: string }>('/api/view/direct/status', {
+      const result = await apiRequest<{ remainingMs: number; kind: string; state: string }>(ownerPreview ? '/api/view/owner/status' : '/api/view/direct/status', {
         body: { postId }, signal: controller.signal, expectedAccountId: viewer,
       });
       if (!current()) return;
@@ -151,7 +154,7 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
     } catch (error) {
       if (current()) setMessage(error instanceof SharingError ? error.message : 'Cannot check your viewing time. Try again.');
     } finally { if (current()) statusRequest.current = null; }
-  }, [kind, postId]);
+  }, [kind, ownerPreview, postId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -233,6 +236,12 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
     if (!protectedScreen || !allowanceReady.current || !captureGuardAllowsReveal() || held.current || AppState.currentState !== 'active') return;
     statusRequest.current?.abort(); statusTurn.current++;
     held.current = true;
+    if (ownerPreview) {
+      // A hold gets its own owner delivery window. A later hold must never
+      // revive the first source URL from an earlier preview session.
+      session.current = newIdempotencyKey();
+      ownerHoldTimer.current = setTimeout(stop, 10_000);
+    }
     const current = ++epoch.current;
     const viewer = identity.current;
     setBusy(true);
@@ -262,7 +271,7 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
         const sentAt = performance.now();
         const previous = activeLease.current;
         try {
-          const response = await apiRequest<Lease>('/api/view/direct', {
+          const response = await apiRequest<Lease>(ownerPreview ? '/api/view/owner/lease' : '/api/view/direct', {
             body: { postId, sessionId: session.current, requestId: newIdempotencyKey() }, signal: controller.signal, expectedAccountId: viewer ?? undefined,
           });
           if (!valid()) return;
@@ -271,7 +280,7 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
             !Number.isFinite(response.grantedMs) || response.grantedMs <= 0 || response.grantedMs > 2_000 ||
             !Number.isFinite(response.remainingMs) || response.remainingMs < 0 || response.remainingMs > 10_000 || !Number.isFinite(serverExpires)) throw new Error('Invalid viewing allowance');
           const mediaUrl = new URL(response.mediaUrl, resolveApiUrl('/'));
-          if (mediaUrl.origin !== new URL(resolveApiUrl('/')).origin || mediaUrl.pathname !== `/api/view/media/${response.leaseId}` || mediaUrl.search || mediaUrl.hash) throw new Error('Invalid delivery path');
+          if (mediaUrl.origin !== new URL(resolveApiUrl('/')).origin || mediaUrl.pathname !== `/api/view/${ownerPreview ? 'owner/media' : 'media'}/${response.leaseId}` || mediaUrl.search || mediaUrl.hash) throw new Error('Invalid delivery path');
           const now = performance.now();
           const deadline = Math.min(Math.max(sentAt, previous?.deadline ?? 0) + response.grantedMs, now + Math.max(0, serverExpires - Date.now()));
           const lease: Reveal = {
@@ -359,18 +368,18 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
     // Do not begin even the authorized transport from that obsolete hold.
     if (!current()) { controller.abort(); return; }
     photoRequest.current = controller;
-    void loadPrivatePhoto({ uri: mediaSource.uri, authorization: mediaSource.authorization, expectedOrigin: resolveApiUrl('/'), signal: controller.signal })
+    void loadPrivatePhoto({ uri: mediaSource.uri, authorization: mediaSource.authorization, expectedOrigin: resolveApiUrl('/'), ownerPreview, signal: controller.signal })
       .then(uri => { if (current()) setPhotoData({ uri, turn: mediaSource.turn }); })
       .catch(() => { if (current()) mediaFailed(); });
     return () => {
       controller.abort();
       if (photoRequest.current === controller) photoRequest.current = null;
     };
-  }, [kind, mediaFailed, mediaSource]);
+  }, [kind, mediaFailed, mediaSource, ownerPreview]);
   return <View style={styles.section}>
-    <View style={styles.viewerHeader}><Text style={styles.viewerLabel}>UP TO 10 SECONDS TOTAL</Text><Text style={styles.budget}>{remaining === null ? 'Viewing time not checked' : `${(Math.ceil(remaining / 100) / 10).toFixed(1)}s left`}</Text></View>
+    <View style={styles.viewerHeader}><Text style={styles.viewerLabel}>{ownerPreview ? 'OWNER PREVIEW' : 'UP TO 10 SECONDS TOTAL'}</Text><Text style={styles.budget}>{ownerPreview ? 'No recipient time spent' : remaining === null ? 'Viewing time not checked' : `${(Math.ceil(remaining / 100) / 10).toFixed(1)}s left`}</Text></View>
     <View style={styles.card} accessible accessibilityRole="button" accessibilityLabel="Hold to reveal this moment"
-      accessibilityHint="Release to hide. Ten seconds total across all holds."
+      accessibilityHint={ownerPreview ? "Release to hide. This is your own moment; no recipient time is spent." : "Release to hide. Ten seconds total across all holds."}
       onLayout={e => { bounds.current = e.nativeEvent.layout; }}
       onStartShouldSetResponder={() => protectedScreen && remaining !== null && remaining > 0}
       onResponderGrant={e => { if (e.nativeEvent.touches.length === 1) void start(); }}
@@ -395,8 +404,8 @@ export function ReceivedMoment({ postId, kind }: { postId: string; kind: 'photo'
     <Pressable accessibilityRole="button" disabled={!protectedScreen || remaining === null || remaining <= 0} style={styles.button} onPress={() => { void start(1000); }}>
       <Text style={styles.buttonText}>Reveal for 1 second</Text>
     </Pressable>
-    {!held.current && <Pressable accessibilityRole="button" style={styles.button} onPress={() => { stop(); void refreshStatus(); }}><Text style={styles.buttonText}>Check viewing time again</Text></Pressable>}
-    <Text style={styles.note}>Viewing time is shared across your devices. Revealed content may still be photographed or retained.</Text>
+    {!held.current && <Pressable accessibilityRole="button" style={styles.button} onPress={() => { stop(); void refreshStatus(); }}><Text style={styles.buttonText}>{ownerPreview ? 'Check preview access' : 'Check viewing time again'}</Text></Pressable>}
+    <Text style={styles.note}>{ownerPreview ? 'Owner preview does not change recipients’ viewing time.' : 'Viewing time is shared across your devices.'} Revealed content may still be photographed or retained.</Text>
   </View>;
 }
 const styles = StyleSheet.create({

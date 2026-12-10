@@ -25,7 +25,7 @@ function textContent(node) {
 }
 class SharingError extends Error {}
 function harness(t, { bootstrap, getSession, share } = {}) {
-  const cells = [], requests = [], listeners = new Set(), shares = [];
+  const cells = [], requests = [], listeners = new Set(), shares = [], sends = [], routes = [];
   let cursor = 0, tree, component, focusCallback, cleanup, mounted = true, nextKey = 0;
   let session = { user: { id: 'fixture-owner', email: 'fixture@example.invalid' } };
   const jsx = (type, props) => ({ type, props });
@@ -47,12 +47,15 @@ function harness(t, { bootstrap, getSession, share } = {}) {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { ActivityIndicator: 'ActivityIndicator', Pressable: 'Pressable', Text: 'Text', TextInput: 'TextInput', View: 'View', StyleSheet: { create: value => value }, Share: { dismissedAction: 'dismissed', async share(value) { shares.push(value); return share ? share(value) : { action: 'dismissed' }; } } },
     '@expo/vector-icons/Feather': { default: 'Feather' }, '@peekalo/contracts': { MAX_VIDEO_DURATION_MS: 10000, REVEAL_BUDGET_MS: 10000 },
-    'expo-router': { router: { navigate() {}, push() {} }, useFocusEffect: callback => { focusCallback = callback; } },
+    'expo-router': { router: { navigate(value) { routes.push(value); }, push() {} }, useFocusEffect: callback => { focusCallback = callback; } },
     '../../components/ui': { Button: 'Button', colors: {}, typography: {}, tokens: { font: {}, radius: {}, type: {} }, Eyebrow: 'Eyebrow', Eyes: 'Eyes', Screen: 'Screen' },
     '../../components/share-capture': { ShareCapture: 'ShareCapture' },
+    '../../components/profile-access': { ProfileAccessStats: 'ProfileAccessStats', AccountLookup: 'AccountLookup' },
+    '../../components/received-moment': { ReceivedMoment: 'ReceivedMoment' },
     '../../components/account-privacy': { AccountPrivacy: 'AccountPrivacy' },
     '../../components/social': { Conversations: 'Conversations', MomentComments: 'MomentComments' },
     '../../components/safety': { SafetySettings: 'SafetySettings' },
+    '../../lib/moment-send': { createMomentConversationSend: () => ({ async send(value) { sends.push(value); return { conversationId: 'fixture-conversation' }; } }) },
     '../../lib/sharing-client': {
       SharingError, resolveApiUrl: path => `https://fixture.invalid${path}`, newIdempotencyKey: () => `fixture-key-${++nextKey}`,
       getSharingClient: () => typeof bootstrap === 'function' ? bootstrap(client) : bootstrap ? bootstrap.promise : Promise.resolve(client),
@@ -67,7 +70,7 @@ function harness(t, { bootstrap, getSession, share } = {}) {
   const unmount = () => { if (!mounted) return; blur(); mounted = false; };
   focus(); t.after(unmount);
   return {
-    client, requests, shares, focus, blur, unmount,
+    client, requests, shares, sends, routes, focus, blur, unmount,
     async load(items = [moment()], reviewState) {
       await flush(); assert.equal(requests.at(-1).path, '/api/profile'); requests.at(-1).resolve({ username: 'fixture_owner', reviewState });
       await flush(); assert.equal(requests.at(-1).path, '/api/posts'); requests.at(-1).resolve(listing(items)); await flush();
@@ -77,6 +80,7 @@ function harness(t, { bootstrap, getSession, share } = {}) {
     input(value) { find(tree, node => node.props?.accessibilityLabel === 'Recipient username').props.onChangeText(value); },
     has: label => !!find(tree, node => node.props?.label === label || node.props?.accessibilityLabel === label || (node.type === 'Text' && textContent(node) === label)),
     text: () => textContent(tree),
+    preview: () => find(tree, node => node.type === 'ReceivedMoment')?.props,
     error: () => find(tree, node => node.props?.accessibilityRole === 'alert')?.props.children,
     auth(id) { session = id ? { user: { id } } : null; for (const callback of listeners) callback(id ? 'SIGNED_IN' : 'SIGNED_OUT', session); },
     listenerCount: () => listeners.size,
@@ -333,4 +337,27 @@ test('unapproved recipient names stay hidden and revocation uses the stable acco
   h.press('Manage photo moment 1'); assert(h.text().includes('Account awaiting review')); assert.equal(h.text().includes('@null'), false);
   h.press('Revoke account access');
   assert.equal(h.requests.at(-1).body.accountId, 'fixture-recipient-id'); assert.equal(h.requests.at(-1).body.username, undefined);
+});
+
+
+test('owner preview is deliberate, separate from recipient reveal and disappears before settings or mutation', async t => {
+  const h = harness(t); await h.load(); h.press('Manage photo moment 1');
+  assert.equal(h.preview(), undefined); h.press('Preview your moment');
+  assert.equal(h.preview().postId, 'fixture-post'); assert.equal(h.preview().ownerPreview, true);
+  assert.equal(h.requests.length, 2, 'Selecting owner preview must not mint grants or spend recipient time');
+  h.press('Account settings'); assert.equal(h.preview(), undefined);
+});
+
+test('account switch immediately removes an open owner preview', async t => {
+  const h = harness(t); await h.load(); h.press('Manage photo moment 1'); h.press('Preview your moment');
+  h.auth('fixture-other'); assert.equal(h.preview(), undefined);
+});
+
+
+test('Profile sends only its selected existing moment to the stable granted recipient and opens account-bound Chats', async t => {
+  const h = harness(t); await h.load([moment('original-moment', { recipients: [{ accountId: 'recipient-account', username: 'friend', requestState: 'pending', revoked: false }] })]);
+  h.press('Manage photo moment 1'); h.press('Send in Chats to @friend'); await flush();
+  assert.equal(h.sends.length, 1); assert.equal(h.sends[0].postId, 'original-moment'); assert.equal(h.sends[0].recipientAccountId, 'recipient-account');
+  assert.equal(h.sends[0].accountId, 'fixture-owner'); assert(!h.requests.some(r => r.path.includes('/recipients') || r.path.includes('/upload')));
+  assert.equal(h.routes.at(-1).pathname, '/inbox'); assert.equal(h.routes.at(-1).params.conversationAccountId, 'fixture-owner');
 });

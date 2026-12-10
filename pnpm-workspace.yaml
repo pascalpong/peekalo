@@ -2,6 +2,15 @@ packages:
   - apps/*
   - packages/*
 
+# Keep security fixes within each consumer's existing supported major.
+overrides:
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
+  'node-forge@>=1.0.0 <1.4.4': 1.4.4
+  'ws@>=7.0.0 <7.5.14': 7.5.14
+  'ws@>=8.0.0 <8.23.0': 8.23.0
+  'terser@>=5.0.0 <5.51.3': 5.51.3
+  'glob@>=13.0.0 <13.0.7': 13.0.7
+
 allowBuilds:
   '@embedded-postgres/darwin-arm64': true
   '@embedded-postgres/darwin-x64': true
@@ -27,6 +36,7 @@ minimumReleaseAgeExclude:
   - next@16.4.6
 
 patchedDependencies:
+  decode-uri-component@0.2.2: patches/decode-uri-component@0.2.2.patch
   expo-camera@55.0.23: patches/expo-camera@55.0.23.patch
 
 saveExact: true

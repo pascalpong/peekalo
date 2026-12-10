@@ -100,6 +100,7 @@ function harness({ store = new Map(), exchange, update, request, marker = 'recov
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': Object.fromEntries(['ActivityIndicator', 'KeyboardAvoidingView', 'Pressable', 'ScrollView', 'Modal', 'Text', 'TextInput', 'View'].map(name => [name, name])),
     'react-native-safe-area-context': { SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView' },
+    '../lib/moment-send': { createMomentConversationSend: () => ({ send() { throw new Error('Unexpected conversation send during auth testing'); } }) },
     '@expo/vector-icons/AntDesign': { default: 'AntDesign' }, '@expo/vector-icons/Feather': { default: 'Feather' },
     'expo-router': { Stack: { Screen: 'StackScreen' }, useFocusEffect: callback => { focusEffect = callback; }, router: { replace: path => navigation.push(path) } },
     '../components/ui': { colors: {}, Screen: 'Screen', tokens: { font: {} } },

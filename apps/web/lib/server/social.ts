@@ -33,6 +33,10 @@ export const conversations = endpoint(async request => {
   if (input.username !== undefined && (typeof input.username !== 'string' || !/^[a-z0-9_]{3,24}$/.test(input.username) || input.username === 'demo')) throw new ApiError(400, 'invalid_username');
   return response(await rpc('peekalo_social_start', { p_actor: actor, p_recipient: input.accountId === undefined ? null : uuid(input.accountId), p_username: input.username ?? null, p_key: uuid(input.requestKey) }), request);
 });
+export const conversation = (conversationId: string) => endpoint(async request => {
+  origin(request);
+  return response(await rpc('peekalo_social_get_conversation', { p_actor: await account(request), p_conversation: uuid(conversationId) }), request);
+});
 export const messages = (conversationId: string) => endpoint(async request => {
   origin(request); const actor = await account(request, { requireTerms: request.method !== 'GET' }); const conversation = uuid(conversationId);
   if (request.method === 'GET') return response(await rpc('peekalo_social_messages', { p_actor: actor, p_conversation: conversation, ...page(request) }), request);

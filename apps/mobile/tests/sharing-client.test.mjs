@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
@@ -402,4 +403,32 @@ test('a capture request pinned to another account never sends its upload or gran
   const h = harness();
   await assert.rejects(h.api.apiRequest('/api/posts', { method: 'POST', body: {}, expectedAccountId: 'previous-user' }), error => error.code === 'account_changed');
   assert.equal(h.calls.length, 1); assert(h.calls[0][0].endsWith('/config'));
+});
+
+
+test('the actual pinned native fetch adapter preserves strict social pagination and sends HTTP no-store directives', async () => {
+  const require = createRequire(import.meta.url);
+  const nativeRequire = createRequire(require.resolve('react-native/package.json'));
+  const polyfill = readFileSync(nativeRequire.resolve('whatwg-fetch'), 'utf8');
+  const requests = [];
+  class XHR {
+    status = 200; statusText = 'OK'; responseType = ''; headers = {};
+    constructor() { requests.push(this); }
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(name, value) { this.headers[name.toLowerCase()] = value; }
+    getAllResponseHeaders() { return 'Content-Type: application/json\r\nCache-Control: private, no-store\r\n'; }
+    send() { this.responseURL = this.url; this.responseText = JSON.stringify({ items: [], nextCursor: null }); queueMicrotask(() => this.onload?.()); }
+    abort() { this.onabort?.(); }
+  }
+  const context = vm.createContext({ exports: {}, module: {}, XMLHttpRequest: XHR, URL, URLSearchParams, FormData, AbortController, setTimeout, clearTimeout });
+  vm.runInContext(polyfill, context);
+  const path = '/api/social/conversations?limit=30&before=2026-11-20T00%3A00%3A00Z&beforeId=11111111-1111-4111-8111-111111111111';
+  const url = `https://api.example.invalid${path}`;
+  assert.notEqual(new context.exports.Request(url, { cache: 'no-store' }).url, url, 'Exercise the installed adapter cache-buster');
+  const h = harness({ fetch: (target, options) => target.endsWith('/api/shares/config') ? config() : context.exports.fetch(target, options) });
+  const result = await h.api.apiRequest(path, { expectedAccountId: 'test-user' });
+  assert.equal(result.items.length, 0); assert.equal(requests.length, 1); assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].url, url); assert.equal(requests[0].headers['cache-control'], 'no-store');
+  assert.equal(requests[0].headers.authorization, 'Bearer private-test-token');
+  assert.equal(new URL(requests[0].url).searchParams.has('_'), false); assert.equal(h.logs.length, 0);
 });

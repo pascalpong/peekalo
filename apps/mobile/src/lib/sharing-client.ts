@@ -524,11 +524,13 @@ export async function apiRequest<T>(path: string, options: {
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers: {
         ...(!multipart && options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...options.headers, Authorization: `Bearer ${data.session.access_token}`,
+        ...options.headers, Authorization: `Bearer ${data.session.access_token}`, 'Cache-Control': 'no-store',
       },
       body: options.body === undefined ? undefined : options.body instanceof FormData ? options.body : JSON.stringify(options.body),
       signal: options.signal,
-      cache: 'no-store',
+      // The pinned RN fetch polyfill appends a query parameter for cache:'no-store'.
+      // Keep strict API pagination intact; request/response HTTP directives carry
+      // the cache policy without changing the authorized URL.
     }, multipart ? 120_000 : 30_000);
   } catch (error) {
     if (options.signal?.aborted) throw new SharingError('The request was cancelled.', 'cancelled');

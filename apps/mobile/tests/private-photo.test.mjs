@@ -281,3 +281,13 @@ test('reader failure and synchronous native exceptions release Blob and expose o
     await rejected; assert.equal(h.blobs[0].closed, 1);
   }
 });
+
+
+test('owner photo delivery needs explicit owner mode and never broadens the recipient allowlist', async () => {
+  const ownerUri = uri.replace('/view/media/', '/view/owner/media/');
+  const denied = harness(); await assert.rejects(denied.load({ uri: ownerUri })); assert.equal(denied.calls.length, 0);
+  const wrongMode = harness(); await assert.rejects(wrongMode.load({ ownerPreview: true })); assert.equal(wrongMode.calls.length, 0);
+  const h = harness({ response: { url: ownerUri } }); const pending = h.load({ uri: ownerUri, ownerPreview: true });
+  await flush(); assert.equal(h.calls[0].url, ownerUri); h.readers[0].complete(); assert.equal(await pending, data);
+  assert(h.blobs.every(blob => blob.closed === 1));
+});

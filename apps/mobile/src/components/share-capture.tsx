@@ -1,5 +1,6 @@
 import AntDesign from '@expo/vector-icons/AntDesign';
 import Feather from '@expo/vector-icons/Feather';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -10,17 +11,22 @@ import { requestEmailConfirmation, subscribeEmailConfirmation } from '../lib/aut
 import { colors, tokens } from './ui';
 import { BrandLogo } from './brand';
 import { requestPasswordRecovery, subscribePasswordRecovery } from '../lib/auth-recovery';
+import { createMomentConversationSend } from '../lib/moment-send';
+import type { Conversation } from '../lib/social-client';
 
 type Props = {
   visible: boolean;
   capture: { uri: string; kind: 'photo' | 'video' } | null;
   onClose: () => void;
   onBusyChange?: (busy: boolean) => void;
+  initialRecipient?: { accountId: string; username: string; senderAccountId: string; conversationId: string };
 };
 type Stage = 'connecting' | 'unavailable' | 'auth' | 'terms' | 'username' | 'ready';
-type Draft = { uri: string; uploadKey: string; linkKey: string; postId?: string; postStatus?: string; link?: string; linkExpiresAt?: number; userId?: string };
+type RecipientAttempt = { username: string; accountId?: string; requestState?: 'pending' | 'accepted'; confirmed: boolean };
+type ConversationTarget = { accountId: string; postId: string; recipientAccountId: string; username: string };
+type Draft = { uri: string; uploadKey: string; linkKey: string; postId?: string; postStatus?: string; link?: string; linkExpiresAt?: number; userId?: string; recipientAttempts?: Map<string, RecipientAttempt> };
 
-export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props) {
+export function ShareCapture({ visible, capture, onClose, onBusyChange, initialRecipient }: Props) {
   const [privacy, setPrivacy] = useState<PrivacyStatus | null>(null);
   const [stage, setStage] = useState<Stage>('connecting');
   const [busy, setBusy] = useState(false);
@@ -32,11 +38,16 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
   const [signingUp, setSigningUp] = useState(false);
   const [username, setUsername] = useState('');
   const [recipient, setRecipient] = useState('');
+  const [useInitialRecipient, setUseInitialRecipient] = useState(!!initialRecipient);
+  const [verifiedRecipient, setVerifiedRecipient] = useState<Props['initialRecipient'] | null>(null);
   const [hasLink, setHasLink] = useState(false);
   const [lastRecipient, setLastRecipient] = useState('');
   const lastRecipientAccountId = useRef<string | undefined>(undefined);
   const [uploaded, setUploaded] = useState(false);
-  const [retry, setRetry] = useState<{ action: 'link' | 'recipient' | 'revokeLink' | 'revokeRecipient'; username?: string } | null>(null);
+  const [retry, setRetry] = useState<{ action: 'link' | 'recipient' | 'conversation' | 'revokeLink' | 'revokeRecipient'; username?: string; selection?: Props['initialRecipient'] | null } | null>(null);
+  const [pendingConversation, setPendingConversation] = useState<ConversationTarget | null>(null);
+  const [sentConversation, setSentConversation] = useState<{ conversationId: string; accountId: string } | null>(null);
+  const conversationSender = useRef(createMomentConversationSend());
   const accountId = useRef<string | null | undefined>(undefined);
   const [providers, setProviders] = useState<AuthProviders>({ google: null, email: null });
   const operation = useRef<AbortController | null>(null);
@@ -76,7 +87,7 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
     if (draft.current?.uri !== captureUri) {
       cancelOperation(); setBusy(false);
       draft.current = captureUri ? { uri: captureUri, uploadKey: newIdempotencyKey(), linkKey: newIdempotencyKey() } : null;
-      setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setNotice(''); setError(''); setRecipient(''); setUploaded(false); setRetry(null);
+      setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setNotice(''); setError(''); setRecipient(''); setUseInitialRecipient(!!initialRecipient); setVerifiedRecipient(null); setUploaded(false); setRetry(null); setPendingConversation(null); setSentConversation(null);
     }
   }, [captureUri]);
 
@@ -99,7 +110,15 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
     }
   }
 
-  async function loadAccount(current: () => boolean, signal: AbortSignal) {
+  async function verifyConversationRecipient(selection: NonNullable<Props['initialRecipient']>, owner: string, signal: AbortSignal) {
+    if (!selection.conversationId || !selection.accountId || selection.senderAccountId !== owner) throw new SharingError('This conversation recipient could not be confirmed for your sign-in. Choose another recipient or return to Chats.');
+    const conversation = await apiRequest<Conversation>(`/api/social/conversations/${encodeURIComponent(selection.conversationId)}`, { signal, expectedAccountId: owner });
+    if (conversation.conversationId !== selection.conversationId || conversation.peerAccountId !== selection.accountId || !['pending', 'accepted'].includes(conversation.requestState) ||
+      (conversation.peerUsername !== null && typeof conversation.peerUsername !== 'string')) throw new SharingError('This conversation recipient could not be confirmed. Choose another recipient or return to Chats.');
+    return { ...selection, username: conversation.peerUsername ?? '' };
+  }
+
+  async function loadAccount(current: () => boolean, signal: AbortSignal, ignoreInitialRecipient = false) {
     const client = await getSharingClient(signal);
     const { data, error: sessionError } = await client.auth.getSession();
     if (sessionError) throw new SharingError('Your sign-in could not be restored. Please try again.');
@@ -112,7 +131,7 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
     }
     if (draft.current && draft.current.userId !== data.session.user.id) {
       draft.current = { uri: draft.current.uri, userId: data.session.user.id, uploadKey: newIdempotencyKey(), linkKey: newIdempotencyKey() };
-      setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setRecipient(''); setUploaded(false); setRetry(null);
+      setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setRecipient(''); setVerifiedRecipient(null); setUploaded(false); setRetry(null); setPendingConversation(null); setSentConversation(null);
     }
     const policy = await apiRequest<PrivacyStatus>('/api/account/privacy', { signal, expectedAccountId: data.session.user.id });
     if (!current()) return;
@@ -120,13 +139,20 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
     if (policy.deletionStatus) throw new SharingError('Account deletion is pending. Your account access is disabled.', 'account_deleting');
     if (!policy.accepted || !policy.policyReady) { setStage('terms'); return; }
     const profile = await apiRequest<{ username: string | null; reviewState?: string }>('/api/profile', { signal, expectedAccountId: data.session.user.id });
+    if (!current()) return;
+    if (!ignoreInitialRecipient && useInitialRecipient && initialRecipient) {
+      setVerifiedRecipient(null); setRecipient('');
+      const verified = await verifyConversationRecipient(initialRecipient, data.session.user.id, signal);
+      if (!current()) return;
+      setVerifiedRecipient(verified); setRecipient(verified.username);
+    }
     if (current()) { setUsername(profile.username ?? ''); setStage(profile.username ? 'ready' : 'username'); if (profile.reviewState === 'pending') setNotice('Your username is waiting for safety approval. It stays out of public profiles and recipient lookup until approved.'); else if (profile.reviewState === 'rejected') setNotice('Your username was not approved. Choose Change username and submit a different name for safety review.'); }
   }
 
-  function connect() {
+  function connect(ignoreInitialRecipient = false) {
     setStage('connecting');
     void run(async (current, signal) => {
-      try { await loadAccount(current, signal); }
+      try { await loadAccount(current, signal, ignoreInitialRecipient); }
       catch (failure) { if (current()) setStage('unavailable'); throw failure; }
     });
   }
@@ -152,7 +178,7 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
         if (!changed || committingRef.current) return;
         cancelOperation(); setBusy(false); setUploaded(false); setRetry(null);
         draft.current = captureUri ? { uri: captureUri, uploadKey: newIdempotencyKey(), linkKey: newIdempotencyKey() } : null;
-        setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setRecipient(''); setUsername('');
+        setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setRecipient(''); setVerifiedRecipient(null); setUsername(''); setPendingConversation(null); setSentConversation(null);
         void Promise.resolve().then(() => { if (!setup.signal.aborted) connect(); });
       });
       unsubscribe = () => data.subscription.unsubscribe();
@@ -295,19 +321,73 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
     });
   }
 
-  function sendToRecipient(retryName?: string) {
+  async function sendConversation(target: ConversationTarget, current: () => boolean, signal: AbortSignal) {
+    if (!current() || accountId.current !== target.accountId || draft.current?.postId !== target.postId) return;
+    setPendingConversation(target); setRetry({ action: 'conversation' });
+    setProgress('Adding your moment to Chats…');
+    try {
+      const conversation = await conversationSender.current.send({ ...target, signal });
+      if (!current()) return;
+      setPendingConversation(null); setRetry(null);
+      setSentConversation({ conversationId: conversation.conversationId, accountId: target.accountId });
+      setNotice(`Moment sent${target.username ? ` to @${target.username}` : ''}. Conversation acceptance and moment access are separate. Viewing time stays with this moment.`);
+    } catch {
+      if (!current()) return;
+      setNotice('Moment access was shared. The recipient can find their moment request in Shared with you, even without a conversation.');
+      throw new SharingError('Could not confirm the conversation send. Retry conversation send to use the same moment and message; access will not be granted again.');
+    }
+  }
+  function retryConversation() {
+    const target = pendingConversation;
+    if (target) void run((current, signal) => sendConversation(target, current, signal));
+  }
+  function sendToRecipient(retryName?: string, retrySelection?: Props['initialRecipient'] | null) {
     const requested = retryName ?? recipient;
-    setRetry({ action: 'recipient', username: requested });
+    const selected = retrySelection === undefined ? useInitialRecipient ? verifiedRecipient ?? undefined : undefined : retrySelection ?? undefined;
+    setRetry({ action: 'recipient', username: requested, selection: selected ?? null });
     void run(async (current, signal) => {
-      const name = requested.trim().toLowerCase().replace(/^@/, '');
-      if (!/^[a-z0-9_]{3,24}$/.test(name)) throw new SharingError('Enter a valid Peekalo username.');
+      let name = requested.trim().toLowerCase().replace(/^@/, '');
+      if (useInitialRecipient && !selected) throw new SharingError('The conversation recipient is not yet confirmed. Return to Chats or choose another recipient.');
+      if (selected && selected.senderAccountId !== accountId.current) throw new SharingError('This conversation belongs to a different sign-in. Choose another recipient before sending.');
+      if (!selected && !/^[a-z0-9_]{3,24}$/.test(name)) throw new SharingError('Enter a valid Peekalo username.');
       const currentDraft = await upload(current, signal);
       if (!current()) return;
-      setProgress('Sharing with your recipient…');
-      const result = await apiRequest<{ requestState: 'pending' | 'accepted'; accountId?: string }>(`/api/posts/${encodeURIComponent(currentDraft.postId!)}/recipients`, { method: 'POST', body: { username: name }, signal, expectedAccountId: currentDraft.userId });
-      if (result.requestState !== 'pending' && result.requestState !== 'accepted') throw new SharingError('This share was not confirmed. Please try again.');
-      if (current()) { setLastRecipient(name); lastRecipientAccountId.current = result.accountId; }
-      if (current()) setNotice(result.requestState === 'pending' ? `Request sent to @${name}. They must accept before they can reveal it.` : `Shared with @${name}. It is available in their Peekalo Inbox.`);
+      if (selected) {
+        const verified = await verifyConversationRecipient(selected, currentDraft.userId!, signal);
+        if (!current()) return;
+        setVerifiedRecipient(verified); setRecipient(verified.username);
+        name = verified.username;
+      }
+      const key = selected ? `account:${selected.accountId}` : `username:${name}`;
+      currentDraft.recipientAttempts ??= new Map();
+      let attempt = currentDraft.recipientAttempts.get(key);
+      if (attempt) {
+        // An uncertain grant may already have committed and then been revoked.
+        // Read its current audience instead of silently regranting on a retry.
+        if (!attempt.accountId) throw new SharingError('The original recipient account was not confirmed. Manage this card in Profile before deliberately sharing it again.');
+        setProgress('Checking the existing recipient access…');
+        const inventory = await apiRequest<{ items: { postId: string; recipients: { accountId?: string; username: string | null; requestState: string; revoked: boolean }[] }[] }>('/api/posts', { signal, expectedAccountId: currentDraft.userId });
+        if (!current()) return;
+        const person = inventory.items.find(item => item.postId === currentDraft.postId)?.recipients.find(person => person.accountId === attempt!.accountId);
+        if (!person || person.revoked || !person.accountId || !['pending', 'accepted'].includes(person.requestState)) {
+          throw new SharingError('Recipient access is not currently confirmed. Manage this card in Profile before deliberately sharing it again.');
+        }
+        attempt = { ...attempt, accountId: person.accountId, requestState: person.requestState as 'pending' | 'accepted', confirmed: true };
+        currentDraft.recipientAttempts.set(key, attempt);
+      } else {
+        setProgress('Sharing with your recipient…');
+        attempt = { username: name, accountId: selected?.accountId, confirmed: false };
+        currentDraft.recipientAttempts.set(key, attempt);
+        const result = await apiRequest<{ requestState: 'pending' | 'accepted'; accountId?: string }>(`/api/posts/${encodeURIComponent(currentDraft.postId!)}/recipients`, { method: 'POST', body: selected ? { accountId: selected.accountId } : { username: name }, signal, expectedAccountId: currentDraft.userId });
+        if (!current()) return;
+        if (!['pending', 'accepted'].includes(result.requestState) || (selected && result.accountId !== selected.accountId)) throw new SharingError('This share was not confirmed. Check its recipient access in Profile.');
+        attempt = { ...attempt, accountId: result.accountId, requestState: result.requestState, confirmed: true };
+        currentDraft.recipientAttempts.set(key, attempt);
+      }
+      if (!current()) return;
+      setLastRecipient(name || 'selected account'); lastRecipientAccountId.current = attempt.accountId;
+      if (!attempt.accountId || !currentDraft.userId) throw new SharingError('Moment access was shared, but its account could not be confirmed for Chats. Check this card in Profile before retrying.');
+      await sendConversation({ accountId: currentDraft.userId, postId: currentDraft.postId!, recipientAccountId: attempt.accountId, username: name }, current, signal);
     });
   }
 
@@ -331,7 +411,12 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
       const value = draft.current;
       if (!value?.postId || !lastRecipient) return;
       await apiRequest(`/api/posts/${value.postId}/recipients`, { method: 'DELETE', body: lastRecipientAccountId.current ? { accountId: lastRecipientAccountId.current } : { username: lastRecipient }, signal, expectedAccountId: value.userId });
-      if (current()) { setLastRecipient(''); lastRecipientAccountId.current = undefined; setNotice('Recipient access revoked.'); }
+      if (current()) {
+        for (const [key, attempt] of value.recipientAttempts ?? []) {
+          if (lastRecipientAccountId.current ? attempt.accountId === lastRecipientAccountId.current : attempt.username === lastRecipient) value.recipientAttempts?.delete(key);
+        }
+        setLastRecipient(''); lastRecipientAccountId.current = undefined; setPendingConversation(null); setRetry(null); setNotice('Recipient access revoked.');
+      }
     });
   }
 
@@ -341,7 +426,7 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
       if (signOutError) throw new SharingError('Sign-out did not finish. Please try again.');
       if (current()) {
         draft.current = captureUri ? { uri: captureUri, uploadKey: newIdempotencyKey(), linkKey: newIdempotencyKey() } : null;
-        setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setRecipient(''); setUploaded(false); setRetry(null); setUsername(''); setPassword('');
+        setHasLink(false); setLastRecipient(''); lastRecipientAccountId.current = undefined; setRecipient(''); setVerifiedRecipient(null); setUploaded(false); setRetry(null); setPendingConversation(null); setSentConversation(null); setUsername(''); setPassword('');
         setStage('auth'); setNotice('Signed out on this device.');
         const available = await getAuthProviders(signal);
         if (current()) setProviders(available);
@@ -364,7 +449,7 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
           <Text style={styles.title}>{capture ? 'Choose who sees.' : 'A little closer.'}</Text>
           <Text style={styles.body}>{capture ? 'Your capture stays private. Choose a Peekalo recipient or create a single-use link.' : 'Sign in to receive and share moments on Peekalo.'}</Text>
           {stage === 'connecting' && <View style={styles.loading}><ActivityIndicator color={colors.text} /><Text style={styles.body}>Connecting to Peekalo… The free test server may take about a minute to wake up. You can close this and try again.</Text></View>}
-          {stage === 'unavailable' && <Action label="Try connection again" onPress={connect} disabled={busy} />}
+          {stage === 'unavailable' && <><Action label="Try connection again" onPress={() => connect()} disabled={busy} />{useInitialRecipient && <Action secondary label="Choose another recipient" disabled={busy} onPress={() => { setUseInitialRecipient(false); setVerifiedRecipient(null); setRecipient(''); connect(true); }} />}</>}
           {stage === 'auth' && <View style={styles.section}>
             <Text style={styles.heading}>{signingUp ? 'Create your account' : capture ? 'Sign in to share' : 'Sign in to Peekalo'}</Text>
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || providers.google === false }} disabled={busy || providers.google === false} onPress={continueWithGoogle} style={({ pressed }) => [styles.google, (pressed || busy || providers.google === false) && styles.dim]}>
@@ -393,23 +478,29 @@ export function ShareCapture({ visible, capture, onClose, onBusyChange }: Props)
             <Text style={styles.signedIn}>Signed in as @{username}</Text>
             <Action secondary label="Change username" disabled={busy} onPress={() => { setError(''); setNotice(''); setStage('username'); }} />
             {capture ? <><Text style={styles.body}>Three active moments per account, including moments waiting for safety review. Deleting one in Profile frees a slot. Every capture needs manual approval before recipients or links can be created. Retry here after approval to finish the same sharing action.</Text><View style={styles.option}><Feather name="send" size={25} color={colors.text} /><Text style={styles.heading}>Send on Peekalo</Text>
-              <Text style={styles.body}>Your recipient accepts this moment in their Inbox before viewing.</Text>
-              <TextInput style={styles.input} accessibilityLabel="Recipient username" placeholder="@username" placeholderTextColor={colors.muted} value={recipient} onChangeText={setRecipient} autoCapitalize="none" autoCorrect={false} maxLength={25} editable={!busy} />
+              <Text style={styles.body}>Send this moment to Chats. The recipient accepts conversation requests and moment access separately. Direct moment requests also stay in Shared with you.</Text>
+              <TextInput style={styles.input} accessibilityLabel="Recipient username" placeholder={useInitialRecipient ? 'Selected conversation account' : '@username'} placeholderTextColor={colors.muted} value={recipient} onChangeText={setRecipient} autoCapitalize="none" autoCorrect={false} maxLength={25} editable={!busy && !useInitialRecipient} />
+              {useInitialRecipient && <Action secondary label="Choose another recipient" disabled={busy} onPress={() => { setUseInitialRecipient(false); setVerifiedRecipient(null); setRecipient(''); }} />}
               {lastRecipient && <Action secondary label={`Revoke @${lastRecipient} access`} onPress={revokeRecipient} disabled={busy} />}
-              <Action label="Send to recipient" onPress={() => sendToRecipient()} disabled={busy || !recipient.trim()} />
+              <Action label="Send to recipient" onPress={() => sendToRecipient()} disabled={busy || (useInitialRecipient ? !verifiedRecipient : !recipient.trim())} />
+              {pendingConversation && <Action secondary label="Retry conversation send" onPress={retryConversation} disabled={busy} />}
+              {sentConversation && <Action secondary label="Open Chats" disabled={busy} onPress={() => {
+                if (accountId.current !== sentConversation.accountId) return;
+                close(); router.navigate({ pathname: '/inbox', params: { conversationId: sentConversation.conversationId, conversationAccountId: sentConversation.accountId } });
+              }} />}
             </View>
             <View style={styles.option}><Feather name="link" size={25} color={colors.text} /><Text style={styles.heading}>Create a single-use link</Text>
               <Text style={styles.body}>The first person to deliberately reveal claims the link. They get ten seconds total. Anyone who receives the link can be that first viewer. Browsers can save revealed media.</Text>
               <Action label={hasLink ? 'Share link' : 'Create a single-use link'} onPress={createLink} disabled={busy} secondary />
               {hasLink && <Action secondary label="Revoke link" onPress={revokeLink} disabled={busy} />}
-            </View></> : <View style={styles.option}><Text style={styles.heading}>You’re ready, @{username}.</Text><Text style={styles.body}>Moments shared with you appear in Inbox.</Text><Action label="Done" onPress={close} disabled={busy} /><Action label="Sign out on this device" onPress={signOut} disabled={busy} secondary /></View>}
+            </View></> : <View style={styles.option}><Text style={styles.heading}>You’re ready, @{username}.</Text><Text style={styles.body}>Moments shared with you appear in Chats, under Shared with you.</Text><Action label="Done" onPress={close} disabled={busy} /><Action label="Sign out on this device" onPress={signOut} disabled={busy} secondary /></View>}
           </View>}
           {busy && stage !== 'connecting' && <View style={styles.loading}><ActivityIndicator color={colors.text} /><Text accessibilityLiveRegion="polite" style={styles.body}>{progress || 'Please wait…'}</Text></View>}
           {!!error && <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
             {capture && stage === 'ready' && <Text style={styles.body}>{uploaded ? 'Your moment is saved in Profile. The action above was not confirmed; retrying uses that same moment.' : 'Your capture is kept while this sharing screen is available. Retrying uses the same upload; it does not create another moment.'}</Text>}
-            {retry && stage === 'ready' && <Action secondary label="Try the same action again" disabled={busy} onPress={() => {
+            {retry && retry.action !== 'conversation' && stage === 'ready' && <Action secondary label="Try the same action again" disabled={busy} onPress={() => {
               if (retry.action === 'link') createLink();
-              else if (retry.action === 'recipient') sendToRecipient(retry.username);
+              else if (retry.action === 'recipient') sendToRecipient(retry.username, retry.selection);
               else if (retry.action === 'revokeLink') revokeLink();
               else revokeRecipient();
             }} />}

@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Camera, CameraView, useCameraPermissions, type CameraMode, type CameraType } from 'expo-camera';
 import { isDevice } from 'expo-device';
 import { File } from 'expo-file-system';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Image, Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -29,6 +29,10 @@ export default function CameraScreen() {
 }
 
 function CameraCaptureScreen() {
+  const params = useLocalSearchParams<{ recipientAccountId?: string; recipientUsername?: string; senderAccountId?: string; conversationId?: string }>();
+  const initialRecipient = params.recipientAccountId || params.senderAccountId || params.conversationId ? {
+    accountId: typeof params.recipientAccountId === 'string' ? params.recipientAccountId : '', username: '', senderAccountId: typeof params.senderAccountId === 'string' ? params.senderAccountId : '', conversationId: typeof params.conversationId === 'string' ? params.conversationId : '',
+  } : undefined;
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const frame = frame916(window.width, window.height);
@@ -354,7 +358,7 @@ function CameraCaptureScreen() {
         </View>
       </View>
     </>}
-    {shareCapture && <ShareCapture visible={sharing} capture={shareCapture} onClose={closeShare} />}
+    {shareCapture && <ShareCapture visible={sharing} capture={shareCapture} initialRecipient={initialRecipient} onClose={closeShare} />}
     {(snapshot.error || video.error || permissionFailed || videoHint) && <View style={[styles.errorBanner, { top: insets.top + 76 }]}>
       <Text accessibilityRole="alert" style={styles.errorText}>{snapshot.error ?? videoHint ?? video.error ?? 'Camera access couldn’t be updated. Try again.'}</Text>
       {permissionFailed && <Pressable accessibilityRole="button" onPress={() => retryWindow.current?.()}><Text style={styles.settingsText}>Retry camera access</Text></Pressable>}
