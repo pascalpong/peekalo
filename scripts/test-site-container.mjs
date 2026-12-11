@@ -36,14 +36,16 @@ try {
   const page = await request('/');
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert(html.includes('A little') && html.includes('Open web app'), 'Marketing renders with its configured product link');
-  assert(html.includes(fixture.PUBLIC_APP_URL), 'Product navigation uses the configured public origin');
+  const navigation = [...html.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(([, href]) => href);
+  assert(navigation.some(href => href === fixture.PUBLIC_APP_URL || href === `${fixture.PUBLIC_APP_URL}/`),
+    'Rendered product-viewer navigation uses the configured public origin');
+  assert(!/<input\b[^>]*type="email"/.test(html), 'Closed collection does not render an email entry field');
   const script = html.match(/src="([^"]+\.js[^"]*)"/);
   assert(script, 'Marketing HTML references a standalone script');
   const chunk = new URL(script[1].replaceAll('&amp;', '&'), base);
   assert.equal(chunk.origin, base, 'The asset smoke never fetches an external origin');
   assert.equal((await request(chunk.href)).status, 200, 'Standalone static chunks are included');
-  for (const path of ['/icon.png', '/marketing/veil-glass.webp', '/marketing/veil-moment.webp', '/marketing/a-little-mystery-poster.webp', '/marketing/little-moment.webp', '/previews/green.svg']) {
+  for (const path of ['/icon.png', '/marketing/after-hours.webp', '/marketing/veil-glass.webp', '/marketing/veil-moment.webp', '/marketing/a-little-mystery-poster.webp', '/marketing/little-moment.webp', '/previews/green.svg']) {
     assert.equal((await request(path)).status, 200, `Public marketing asset is packaged: ${path}`);
   }
   const video = await request('/marketing/a-little-mystery.mp4', { headers: { Range: 'bytes=0-31' } });
