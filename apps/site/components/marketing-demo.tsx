@@ -35,7 +35,7 @@ export function MarketingDemo() {
       <span className={styles.peekBottom}><Icon name="lock" />Up to ten seconds total</span>
     </button>
     <button type="button" className={styles.accessiblePeek} disabled={exhausted} onClick={() => session.start(1000)} onBlur={stop}>Reveal for 1 second <Icon name="eye" /></button>
-    <p id="marketing-demo-help" className={styles.demoHelp}>Hold here or use Space / Enter. Release to hide.<br />Local demo · reload resets the allowance.</p>
+    <p id="marketing-demo-help" className={styles.demoHelp}>Hold here or use Space / Enter. Release to hide.<br />Public sample · local demo.<br />Reload resets the allowance.</p>
     <span className={styles.srOnly} role="status">{exhausted ? 'Demo viewing time used up.' : revealing ? 'Sample revealed. Release to hide.' : 'Sample hidden.'}</span>
     {revealing && <FullscreenReveal seconds={seconds} onDismiss={stop}>
       {/* eslint-disable-next-line @next/next/no-img-element -- Public generated sample image. */}

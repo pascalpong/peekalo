@@ -17,11 +17,12 @@ export function CinematicStage({ children }: { children: ReactNode }) {
     let frame = 0;
     let pointerX = 0;
     let pointerY = 0;
+    let inView = false;
 
     function render() {
       frame = 0;
       if (!stage) return;
-      const enabled = !preference.matches && !paused && !document.hidden;
+      const enabled = inView && !preference.matches && !paused && !document.hidden;
       stage.dataset.motion = enabled ? 'on' : 'off';
       const progress = enabled ? Math.max(0, Math.min(1, -stage.getBoundingClientRect().top / window.innerHeight)) : 0;
       stage.style.setProperty('--scene-progress', progress.toFixed(3));
@@ -47,8 +48,14 @@ export function CinematicStage({ children }: { children: ReactNode }) {
     preference.addEventListener('change', motionChanged);
     stage.addEventListener('pointermove', move, { passive: true });
     stage.addEventListener('pointerleave', leave);
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRatio >= 0.05;
+      schedule();
+    }, { threshold: [0, 0.05] });
+    observer.observe(stage);
     return () => {
       cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       document.removeEventListener('visibilitychange', schedule);
@@ -65,9 +72,8 @@ export function CinematicStage({ children }: { children: ReactNode }) {
       <div className={[styles.backPane, styles.paneRight].join(' ')} aria-hidden="true"><span>For someone close.</span><BrandMark /><span>A little glimpse.</span></div>
       <div className={styles.frontPane}>{children}</div>
     </div>
-    <div className={styles.stageCaption}><span>Try a little mystery.</span><span>Public sample · local demo</span></div>
     <button className={styles.motionControl} type="button" disabled={reduced} aria-pressed={paused} onClick={() => setPaused(value => !value)}>
-      <span aria-hidden="true">{paused || reduced ? '▷' : 'Ⅱ'}</span>{reduced ? 'Reduced motion' : paused ? 'Play animation' : 'Pause animation'}
+      <span aria-hidden="true">{paused || reduced ? '▷' : 'Ⅱ'}</span>{reduced ? 'Reduced motion' : paused ? 'Play card animation' : 'Pause card animation'}
     </button>
   </div>;
 }

@@ -15,6 +15,7 @@
   object-fit: cover;
   object-position: 78% center;
   filter: grayscale(1);
+  transform: translateX(var(--video-art-shift, 0%));
 }
 
 .poster {
@@ -33,8 +34,8 @@
 
 .control {
   position: absolute;
-  right: clamp(1.25rem, 4vw, 4rem);
-  bottom: 1.5rem;
+  right: var(--video-control-right, clamp(1.25rem, 4vw, 4rem));
+  bottom: var(--video-control-bottom, 1.5rem);
   z-index: 4;
   display: inline-flex;
   align-items: center;

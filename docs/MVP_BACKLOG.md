@@ -9,6 +9,7 @@ One free tier includes all currently implemented features with the existing thre
 ## Current redesign — D-29, 19 November 2026
 
 - [x] MARKETING-02 (D-32): rebuild the marketing homepage with animated opaque panes around the existing local sample, public artwork, profile/Chats illustrations and accurate free/Android-first copy. Marketing-only verification and hosted status are on the build board; signup, participant admission and app release gates remain separate.
+- [x] MARKETING-05 (D-32 follow-up): put the card video behind the hero and remove its separate chapter; add card fan/re-stack, depth tilt, sheen and staggered entrances, preserving reveal behavior and independent pause/preference controls. Actual verification is on the build board.
 - [x] MARKETING-04 (D-32 correction): replace the rejected eye/lens video and poster with a locally rendered animation of the exact canonical paired-card mark. Preserve playback preferences/controls; hosted status and validation are on the build board.
 - [x] MARKETING-03 (D-32 follow-up): add actual public video in an expanding scroll chapter below the hero, with viewport/tab-aware muted playback, persistent manual pause and reduced-motion/data-saver poster defaults. Lifecycle and browser evidence plus hosted status are on the build board.
 

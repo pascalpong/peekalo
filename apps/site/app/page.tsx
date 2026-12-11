@@ -5,7 +5,7 @@ import { Icon } from '@peekalo/web-ui/icons';
 import { BrandLogo, BrandMark } from '@peekalo/web-ui/brand';
 import { CinematicStage } from '../components/cinematic-stage';
 import { MarketingDemo } from '../components/marketing-demo';
-import { ScrollFilm } from '../components/scroll-film';
+import { HeroVideo } from '../components/hero-video';
 import { WaitlistForm } from '../components/waitlist-form';
 import { getPublicConfig } from '../lib/public-config';
 import styles from './marketing.module.css';
@@ -37,9 +37,11 @@ export default function HomePage() {
 
     <main id="main">
       <section className={styles.hero} aria-labelledby="hero-title">
+        <HeroVideo className={styles.heroVideo} src="/marketing/veil-cards.mp4" poster="/marketing/veil-cards-poster.webp" />
+        <div className={styles.heroShade} aria-hidden="true" />
         <div className={styles.heroCopy}>
           <p className={styles.eyebrow}>A little glimpse. A little closer.</p>
-          <h1 id="hero-title">Made for<br /><span>your people.</span></h1>
+          <h1 id="hero-title"><span>Made for</span><br /><span>your people.</span></h1>
           <p className={styles.heroDescription}>The little things you had to show them.<br />Capture. Choose. Hold to reveal.</p>
           <a className={styles.primary} href="#try-a-peek"><span>Take a peek</span><span className={styles.primaryArrow}><Icon name="arrow" /></span></a>
         </div>
@@ -55,8 +57,6 @@ export default function HomePage() {
         <span><Icon name="clock" />10 seconds total</span>
         <span><Icon name="lock" />You choose who sees</span>
       </div>
-
-      <ScrollFilm />
 
       <section className={styles.story} aria-labelledby="story-title">
         <div className={styles.storyIntro}>

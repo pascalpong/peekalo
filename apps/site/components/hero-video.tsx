@@ -168,7 +168,7 @@ export function HeroVideo({ src, poster, className }: HeroVideoProps) {
         <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
           {active ? <path d="M5 4h3v12H5zm7 0h3v12h-3z" /> : <path d="m6 3 11 7-11 7z" />}
         </svg>
-        <span>{failed ? 'Still image' : active ? 'Pause motion' : 'Play motion'}</span>
+        <span>{failed ? 'Still image' : active ? 'Pause video' : 'Play video'}</span>
       </button>
     </div>
   );

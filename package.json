@@ -29,7 +29,7 @@
     "build:site": "pnpm --filter @peekalo/site build",
     "build:web": "pnpm --filter @peekalo/web build",
     "test:web-split": "node --test scripts/test-web-split.mjs",
-    "test:marketing": "node --test scripts/test-marketing-motion.mjs",
+    "test:marketing": "node --test scripts/test-marketing-motion.mjs scripts/test-cinematic-stage.mjs",
     "test:uploads": "node --test scripts/test-upload-admission.mjs scripts/test-upload-ledger.mjs scripts/test-upload-handler.mjs scripts/test-backend-fetch.mjs scripts/test-media-processing.mjs",
     "test:delivery": "node --test scripts/test-private-media-cache.mjs scripts/test-media-delivery.mjs",
     "simulator:sharing": "node scripts/dev-simulator-sharing.mjs start",
