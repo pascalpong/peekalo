@@ -1,6 +1,6 @@
 # Peekalo decisions
 
-Updated 19 November 2026. Human decisions take precedence over proposed defaults. When a choice changes, update the affected plan/backlog rather than keeping contradictory rules.
+Updated 11 December 2026. Human decisions take precedence over proposed defaults. When a choice changes, update the affected plan/backlog rather than keeping contradictory rules.
 
 ## Confirmed product decisions
 
@@ -37,6 +37,7 @@ Updated 19 November 2026. Human decisions take precedence over proposed defaults
 
 | D-28 | Validate demand before broad launch; cash ceiling US$25/month | Confirmed 7 November. Human requests planning first, has no iPhone and wants slow growth toward eventual profit. RUN-01–05 paused pending revised plan. US$25/month is an affordability ceiling, not purchase authorization; one-off costs require separate review. Android-first small-cohort validation and deferred iOS/store expenditure are proposed sequencing, not cancellation of iOS or waiver of safety gates. Recruiter network in Thailand/Taiwan is not yet identified. |
 | D-29 | Redesign profiles around an Instagram-style hidden grid and the Inbox around Snapchat-style conversations | Confirmed 19 November after the human described owner/visitor profiles, account counts and owner-controlled access to individual cards, then requested the app redesign, plan and dedicated chat. Start the free version with three active moments in three columns (D-25); nine cards and monetization remain future options. Preserve Peekalo's Veil identity and camera-first entry. Each card has independent owner-created grants; browsing, counts and chat membership confer no reveal rights. Reuse existing capture, social and server authorization behavior. The implementation sequence and unresolved count semantics live in the product plan's section 4.1. |
+| D-30 | Pascal is responsible for beta support and moderation | Confirmed 11 December in response to the operator-ownership question. Monitored support/safety addresses, response coverage, backup/escalation arrangements and actual restricted operator-account access remain to configure and verify. This decision alone does not publish personal contact details, grant database privileges or open participant sharing. |
 
 
 7 November simulator checkpoint: the human permits iPhone simulator inspection of native photo/video sending and receiving before camera capture. Clearly labelled generated media may enter a development-only simulator harness, with real isolated local Auth/private Storage, upload/processing, independent fixture moderation, owner grants, acceptance and cumulative reveal budgets. This narrow test-input exception does not add production gallery imports or pass camera/physical-iPhone privacy/release gates. Other RUN rollout work remains paused.
