@@ -1,6 +1,14 @@
 # Peekalo build board
 
-Updated 10 December 2026. This is the main entry point for development status.
+Updated 11 December 2026. This is the main entry point for development status.
+
+## HTTP health gating — completed 11 December 2026
+
+Configured and visibly saved `/api/health` as the HTTP Health Check Path for both existing smoke services through the signed-in Render dashboard. The connector independently confirms both paths, Free plans, manual deployments and unsuspended services. No new application deploy, plan, origin, secret, policy or admission change was made; the live application remains `8f3e1483cc0c13941a01272c2ad56663559a4b06`. Historical `peekalo-dev` remains suspended.
+
+Direct first checks after the overnight interval returned 200 in 19,078 ms (product) and 14,806 ms (marketing); these are observed end-to-end requests, not an isolated cold-start benchmark. Warm checks returned 200 in 784 ms and 481 ms respectively. The product reports `{ready:true}` with no-store headers. A designated existing generated actor verified hosted policy remains unpublished; signup is disabled and marketing waitlist POST returns 503. Follow-up source/fixture-runner commit `41b05d5` also passes [GitHub run 48487047602](https://github.com/pascalpong/peekalo/actions/runs/48487047602). Current verification is saved under ignored `.cache/deployment-ready-20261211/`.
+
+**Remaining boundary:** the controlled developer fixture deployment is operational. Ordinary participant sharing and tester distribution are not signed off: responsible moderation/support ownership and monitored support/safety contacts have not been supplied, real email/cleanup/backup/alert operations and admission remain unverified, registered Android identity/signing and install/update evidence are pending, and physical Samsung testing is deferred at the human's request. The debug-signed review APK and generated HTTP tests do not close those gates.
 
 ## Deployment preparation — 10 December 2026
 
@@ -16,7 +24,7 @@ Updated 10 December 2026. This is the main entry point for development status.
 
 **Fresh native review artifact:** Android arm64 release-mode compile succeeded after explicitly rerunning `:app:createBundleReleaseJsAndAssets`; the first up-to-date Gradle result was rejected because it reused the previous bundle and APK. The accepted review APK is ignored `.cache/deployment-ready-20261210/peekalo-smoke-review.apk`, **47,477,354 bytes**, SHA-256 **`0d0409964f5e668b3dad9510f121e8d8e6cbf5458d9fb43dde5a8461b64a40a4`**. Its actual source map contains the patched decoder; its packaged bundle embeds the smoke HTTPS origin, excludes simulator fixture entry labels and contains neither server secret. `apksigner` confirms the existing **Android Debug** certificate. Identity remains `com.peekalo.preview`; no signing identity/version configuration, phone installation or distribution changed. This is a review artifact, not a tester/store distribution candidate. Exact metadata/inspection/build evidence is in `android-candidate.json`, `android-inspection.json` and `android-fresh-build.log`. For any subsequent native review build, force the bundle task when root lockfile/patches or embedded environment changes; an up-to-date native assembly alone does not establish a fresh JS payload.
 
-**External gates remain:** Render dashboard authentication is needed to configure both HTTP health-check paths to `/api/health`; the connected tool cannot update service settings and the browser is signed out. Direct application health is verified, but platform HTTP health gating is still unconfigured. The human has been asked for a responsible report/moderation owner and monitored support/safety email; no answer is recorded yet. Policy publication, ordinary participant uploads/signup, actual support/safety/auth email delivery, real cleanup/backup/alert operations, Android registered identity/signing and install/update/distribution remain unverified. No synthetic fixture contact was published. Physical Samsung checks are deliberately deferred by the human; iOS distribution remains deferred.
+**External gates remain:** HTTP health gating was subsequently configured and verified on 11 December, as recorded above. The human has been asked for a responsible report/moderation owner and monitored support/safety email; no answer is recorded yet. Policy publication, ordinary participant uploads/signup, actual support/safety/auth email delivery, real cleanup/backup/alert operations, Android registered identity/signing and install/update/distribution remain unverified. No synthetic fixture contact was published. Physical Samsung checks are deliberately deferred by the human; iOS distribution remains deferred.
 
 ## Deployment readiness check — 10 December 2026
 
