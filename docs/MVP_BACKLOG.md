@@ -2,7 +2,13 @@
 
 Prepared 15 October 2026. Feature checklist; unchecked items remain unfinished even when part of a shell exists. Product rules and sources live in [the plan](PEEKALO_PLAN.md); execution order and actual verification live in [the build board](BUILD_BOARD.md). The mobile/web foundation is complete with iOS simulator and physical Android startup verified. Local photo/video shutter, review, Retake and Discard are implemented. The user confirms matching preview/photo framing and hold/release video recording with playback on Samsung; earlier photo capture and Retake are also confirmed. Duration, audio, lifecycle/permission, front-camera and physical iOS evidence remain pending. A local prototype does not complete the server/security/device checks below.
 
+## First-release pricing — D-31, 11 December 2026
+
+One free tier includes all currently implemented features with the existing three-active-moment and reveal rules. Defer Plus, nine-slot upgrades, paid cosmetics and billing. Complete the existing Android/web deployment, operations and device gates; this decision does not mark them verified.
+
 ## Current redesign — D-29, 19 November 2026
+
+- [x] MARKETING-02 (D-32): rebuild the marketing homepage with animated opaque panes around the existing local sample, public artwork, profile/Chats illustrations and accurate free/Android-first copy. Marketing-only verification and hosted status are on the build board; signup, participant admission and app release gates remain separate.
 
 Implemented locally; hosted rollout, remaining device evidence and distribution gates are tracked on the build board. The [product plan, section 4.1](PEEKALO_PLAN.md#41-profile-and-conversations-redesign--19-november-2026) owns the detailed flow and acceptance checks. Complete the remaining verification before the next Android distribution candidate.
 

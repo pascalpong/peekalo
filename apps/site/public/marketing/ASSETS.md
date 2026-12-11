@@ -1,8 +1,16 @@
 # Marketing sample
 
+## After-hours editorial photograph — 11 December 2026
+
+`after-hours.webp` is a public, non-sensitive, synthetic marketing photograph generated with the built-in image-generation tool for the cinematic marketing redesign. It depicts two fictional adult friends on a city side street at blue hour. It is illustrative artwork, not a real user's capture or evidence of protected delivery. The final WebP is 1600 × 900 pixels and 128,018 bytes. The original generated PNG is retained outside the repository under the tool's generated-images directory; this web export was resized and encoded at quality 83.
+
+Final generation prompt:
+
+> Use case: photorealistic-natural. Asset type: a wide cinematic public marketing photograph for Peekalo, a close-friends camera-sharing app. Create ONE 16:9 candid analogue photograph from a close friend's eye level of two clearly adult friends (late twenties) laughing on a quiet Taipei/Bangkok-style city side street at blue hour. One person is mostly cropped out of frame, like a spontaneous snapshot; the other is naturally laughing rather than posing. Modest casual clothes, realistic imperfect skin, slight spontaneous motion, warm available shop light, rich charcoal shadows and muted warm highlights, tactile fine film grain. Keep the people relatively small in the environment and center-safe so this can crop into wide website sections. The emotional register is an intimate everyday moment between friends, never a glossy fashion advertisement or stock-photo sales image. No devices, screens, readable signage, text, logos, watermark, minors, badges, graphic overlays or borders. Public synthetic illustration only, not a real user capture. Deliver a high-quality landscape photographic asset, not a website mockup.
+
 ## Veil homepage and sample
 
-`veil-glass.webp` and `veil-moment.webp` are WebP exports of synthetic artwork generated for the approved Veil prototype with the built-in image generation tool. The hero depicts two overlapping smoked frosted panes in a charcoal studio. The sample depicts a ceramic cup in soft window light. The sample stays behind a separate opaque cover until the local reveal action.
+`veil-glass.webp` and `veil-moment.webp` are WebP exports of synthetic artwork generated for the approved Veil prototype with the built-in image generation tool. The former homepage hero depicts two overlapping smoked frosted panes in a charcoal studio. The sample depicts a ceramic cup in soft window light. The sample stays behind a separate opaque cover until the local reveal action. The 11 December cinematic homepage renders opaque decorative panes in CSS with the canonical `BrandMark` adapter; it does not blur a downloaded original or redraw the mark. The historical glass asset and optional brand film below are retained but are not used by the new homepage.
 
 ## Optional brand film
 
