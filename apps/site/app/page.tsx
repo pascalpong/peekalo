@@ -5,6 +5,7 @@ import { Icon } from '@peekalo/web-ui/icons';
 import { BrandLogo, BrandMark } from '@peekalo/web-ui/brand';
 import { CinematicStage } from '../components/cinematic-stage';
 import { MarketingDemo } from '../components/marketing-demo';
+import { ScrollFilm } from '../components/scroll-film';
 import { WaitlistForm } from '../components/waitlist-form';
 import { getPublicConfig } from '../lib/public-config';
 import styles from './marketing.module.css';
@@ -54,6 +55,8 @@ export default function HomePage() {
         <span><Icon name="clock" />10 seconds total</span>
         <span><Icon name="lock" />You choose who sees</span>
       </div>
+
+      <ScrollFilm />
 
       <section className={styles.story} aria-labelledby="story-title">
         <div className={styles.storyIntro}>

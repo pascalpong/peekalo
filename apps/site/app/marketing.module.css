@@ -345,3 +345,59 @@
   .paneLeft { transform: translateX(-80%) translateY(10px) rotate(-13deg); }
   .paneRight { transform: translateX(-20%) translateY(15px) rotate(13deg); }
 }
+
+.scrollFilm {
+  --film-progress: 0;
+  position: relative;
+  min-height: 165svh;
+  padding-block: 28px;
+  background: var(--pk-color-background);
+}
+.filmViewport {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 520px;
+  max-height: 1100px;
+  overflow: hidden;
+  isolation: isolate;
+  transform: scale(calc(.88 + var(--film-progress) * .12));
+  clip-path: inset(0 round calc(28px - var(--film-progress) * 28px));
+  background: var(--pk-color-background);
+}
+.filmShade {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(21 22 24 / 83%) 0%, rgb(21 22 24 / 43%) 39%, transparent 70%), linear-gradient(0deg, rgb(21 22 24 / 55%), transparent 25%);
+}
+.filmCopy {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: var(--site-gutter);
+  right: var(--site-gutter);
+  transform: translateY(calc(-50% + 36px - var(--film-progress) * 72px));
+  pointer-events: none;
+}
+.filmCopy .eyebrow { margin-bottom: 25px; color: var(--pk-color-text); }
+.site .filmCopy h2 { font-size: clamp(70px, 9.4vw, 150px); line-height: .99; letter-spacing: -.075em; }
+.filmCopy > p:last-child { margin-top: 30px; font-size: 17px; line-height: 1.8; color: var(--pk-color-text); }
+.filmFootnote { position: absolute; z-index: 2; bottom: 42px; left: var(--site-gutter); max-width: calc(100% - 240px); font-size: 10px; color: var(--pk-color-muted); line-height: 1.7; pointer-events: none; }
+.filmScrollTrack { position: absolute; z-index: 2; bottom: 0; left: 0; height: 2px; width: 100%; background: color-mix(in srgb, var(--pk-color-accent) 45%, transparent); transform: scaleX(var(--film-progress)); transform-origin: left; pointer-events: none; }
+@media (max-width: 760px) {
+  .scrollFilm { min-height: 145svh; padding-block: 10px; }
+  .filmViewport { min-height: 540px; max-height: 950px; transform: scale(calc(.94 + var(--film-progress) * .06)); clip-path: inset(0 round calc(18px - var(--film-progress) * 18px)); }
+  .filmShade { background: linear-gradient(90deg, rgb(21 22 24 / 75%), rgb(21 22 24 / 25%) 80%), linear-gradient(0deg, rgb(21 22 24 / 65%), transparent 40%); }
+  .site .filmCopy h2 { font-size: clamp(62px, 14vw, 100px); }
+  .filmCopy .eyebrow { font-size: 9px; margin-bottom: 20px; }
+  .filmCopy > p:last-child { font-size: 14px; margin-top: 25px; }
+  .filmFootnote { bottom: 87px; max-width: calc(100% - 2 * var(--site-gutter)); font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrollFilm { min-height: 0; padding-block: 0; }
+  .filmViewport { position: relative; height: 85svh; min-height: 520px; transform: none; clip-path: none; }
+  .filmCopy { transform: translateY(-50%); }
+  .filmScrollTrack { display: none; }
+}

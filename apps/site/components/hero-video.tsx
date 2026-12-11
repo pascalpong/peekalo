@@ -120,9 +120,9 @@ export function HeroVideo({ src, poster, className }: HeroVideoProps) {
     connection?.addEventListener('change', reconcile);
 
     const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+      inView = entry.isIntersecting && entry.intersectionRatio >= 0.15;
       reconcile();
-    }, { threshold: 0 });
+    }, { threshold: [0, 0.15] });
     observer.observe(container);
 
     return () => {
