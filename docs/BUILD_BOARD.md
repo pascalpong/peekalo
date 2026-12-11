@@ -2,6 +2,14 @@
 
 Updated 11 December 2026. This is the main entry point for development status.
 
+## MARKETING-04 — canonical-card film correction, 11 December 2026
+
+**Implemented:** the human rejected the eye/lens aesthetic and requested motion like the current card logo. The scroll chapter now uses a locally rendered ten-second loop of the exact canonical paired frosted-card master, moving gently as a whole over a graphite/pearl stage. Both the video and reduced-motion/data-saver poster references are replaced. The silent 1600×900, 30 fps H.264 video is 188,710 bytes; its matching WebP poster is 8,638 bytes. `scripts/render-brand-film.mjs` reproduces the assets with existing Sharp and local FFmpeg; there are no new dependencies, generative-provider costs, private captures or independently redrawn panes. Prior optical artwork is retained only as unused historical source. Container smoke now verifies packaging/range delivery of the replacement assets.
+
+**Local verification:** site lint, TypeScript, production build, script lint, canonical-brand validation, all 13 actual-player lifecycle regressions and `git diff --check` pass. FFprobe confirms duration, codec, dimensions, frame rate and no audio stream. Actual desktop/mobile browser inspection shows the frosted-card film playing with advancing frames; the 390 px composition keeps both card silhouettes inside the viewport with readable text and working pause. Existing scroll framing/player behavior and closed collection/admission are unchanged. No physical-device or app-release evidence is implied.
+
+**Hosted status:** replacement deployment pending. MARKETING-03 below records the preceding eye/lens iteration, superseded by this visual correction.
+
 ## MARKETING-03 — scroll-entry video chapter, 11 December 2026
 
 **Implemented:** the human requested actual video and more scroll motion. A sticky “Stay in the moment” chapter directly below the hero expands from an inset rounded frame toward the viewport edges while its headline drifts gently. It reuses the existing public generated ten-second, silent 1600×900 brand film (1,201,927 bytes), with no generation purchase, dependencies or protected media. The player attaches its source only after 15% visibility when automatic motion is allowed, pauses offscreen/when the document hides, respects persistent manual/OS pauses and falls back to the poster on failure. Reduced-motion and data-saver defaults avoid automatically requesting video; deliberate play is available. Reduced-motion also removes sticky framing/parallax. Canonical brand adapters, the local reveal, free-release copy and closed signup/admission stay intact.

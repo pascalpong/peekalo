@@ -39,14 +39,14 @@ export function ScrollFilm() {
 
   return <section ref={root} className={styles.scrollFilm} id="in-the-moment" aria-labelledby="film-title">
     <div className={styles.filmViewport}>
-      <HeroVideo src="/marketing/a-little-mystery.mp4" poster="/marketing/a-little-mystery-poster.webp" />
+      <HeroVideo src="/marketing/veil-cards.mp4" poster="/marketing/veil-cards-poster.webp" />
       <div className={styles.filmShade} aria-hidden="true" />
       <div className={styles.filmCopy}>
         <p className={styles.eyebrow}>A little mystery, in motion</p>
         <h2 id="film-title">Stay in<br />the moment.</h2>
         <p>A fleeting glimpse.<br />A reason to get closer.</p>
       </div>
-      <p className={styles.filmFootnote}>Public generated brand film. Sound off.</p>
+      <p className={styles.filmFootnote}>Peekalo in motion. Sound off.</p>
       <div className={styles.filmScrollTrack} aria-hidden="true" />
     </div>
   </section>;
