@@ -1,6 +1,12 @@
 # Peekalo build board
 
-Updated 11 December 2026. This is the main entry point for development status.
+Updated 12 December 2026. This is the main entry point for development status.
+
+## BRAND-02 — approved playful glass mark, 12 December 2026
+
+**Implemented:** the human approved the enlarged dark left eye and frosted silver right wink tilted about 30 degrees counterclockwise, then requested this artwork across the product. The exact approved charcoal-background reference is retained in the canonical source directory; the built-in image tool produced the transparent production cutout. Replaced the shared mark and the symbol in the existing lockup, preserving the original wordmark pixels. Regenerated all six display densities, both web favicons and native launcher/adaptive assets through the existing canonical generator. Re-rendered the ten-second marketing hero film and matching poster from the new master. Shared adapters propagate it to camera/review, headers, profile/sample covers, reveal overlays, marketing pages and policy pages; no independent eye drawings were added.
+
+**Local verification:** workspace lint/typecheck, all ten canonical export/hash checks, both production web builds, iOS and Android JavaScript exports and all 21 marketing lifecycle regressions pass. Reviewed the lockup and mark at 22/28/36/40 px, favicon/launcher previews and the film poster. FFprobe verifies one silent H.264 stream, 1600×900 at 30 fps, exactly ten seconds (255,113 bytes). No new native binary is claimed. Hosted deployment/verification is in progress. Native launcher changes require a rebuilt app; physical-device contrast and all existing release gates remain pending. Unrelated root AGENTS.md and the human's untracked root image are preserved.
 
 ## RUN-02 resumed — domain/email preparation, 11 December 2026
 

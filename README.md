@@ -23,7 +23,7 @@ Photos and videos originate only from the in-app camera; there are no gallery, p
 
 ## Prelaunch marketing site (MKT-01 / WEB-SPLIT-01)
 
-The `apps/site` homepage uses the Veil design, with a still frosted glass hero and an interactive sample reveal. The earlier ten-second brand film sits below the main experience with playback controls, poster fallback and reduced-motion handling. The sample uses a public generated photo and an independent opaque cover. Its ten-second allowance carries across holds and resets on reload. `/u/demo` and `/s/demo` belong to the product app in `apps/web`; the marketing site redirects legacy paths to its configured product origin. Asset provenance is in `apps/site/public/marketing/ASSETS.md`.
+The `apps/site` homepage uses the Veil design, with the approved eyes-in-glass mark in a ten-second hero-background film and an interactive sample reveal. Foreground cards fan, tilt and re-stack, with independent card/video pause controls, poster fallback and reduced-motion handling. The sample uses a public generated photo and an independent opaque cover. Its ten-second allowance carries across holds and resets on reload. `/u/demo` and `/s/demo` belong to the product app in `apps/web`; the marketing site redirects legacy paths to its configured product origin. Asset provenance is in `apps/site/public/marketing/ASSETS.md`.
 
 Early-access collection is **closed by default**. The page shows “opens soon” and `POST /api/waitlist` returns a sanitized 503 until `WAITLIST_ENABLED=true` is explicitly configured. The waitlist migration is deployed, but do not enable collection until real Supabase POST/duplicate behavior is verified and a working private contact/removal route is included in `/privacy`. Branded email is selected after domain choice; no domain or contact mailbox has been provisioned yet. Opening collection does not send emails or provide unsubscribe delivery; connect that flow before sending updates.
 
@@ -50,7 +50,7 @@ The Node API and trusted Sharp/FFmpeg processing path are in `apps/web/lib/serve
 
 All three applications consume `@peekalo/design`; the two browser apps reuse `@peekalo/web-ui`. Update `@peekalo/design` semantic values to change the common palette/scale; keep native components and web CSS as platform adapters. Brand, component and product-language rules live in D-21 of `docs/DECISIONS.md`.
 
-The Veil lockup and mark come from the canonical masters in `packages/design/assets/brand/source/`. Both web apps and the native app use the shared artwork via their platform adapters. Run `pnpm brand:generate` to regenerate display densities, favicons and launcher assets, and `pnpm brand:check` to verify them. Launcher changes take effect in the next native build.
+The D-33 eyes-in-glass Veil lockup and mark come from the canonical masters in `packages/design/assets/brand/source/`. Both web apps and the native app use the shared artwork via their platform adapters. Run `pnpm brand:generate` to regenerate display densities, favicons and launcher assets, and `pnpm brand:check` to verify them. Launcher changes take effect in the next native build.
 
 ## Install and run
 
